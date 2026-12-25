@@ -1,0 +1,27 @@
+# Local market history, journal backups and exports
+SessionDeskHistory/
+feed-*/
+data/
+backups/
+exports/
+screenshots/
+*.csv
+*.tsv
+*.txt
+ChartLab-*.json
+*.zip
+*.ex5
+*.part
+*.log
+
+# Local environments and editors
+.env
+.env.*
+.venv/
+__pycache__/
+*.py[cod]
+node_modules/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
