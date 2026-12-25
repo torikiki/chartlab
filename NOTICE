@@ -1,0 +1,18 @@
+ChartLab
+Copyright 2026 Massimiliano Caudullo
+
+The ChartLab Source-Available License in LICENSE applies to the project's
+original code and documentation. Keep LICENSE, including the Commons
+Clause notice, with redistributions. The following third-party materials
+retain their own terms.
+
+TradingView Lightweight Charts™ v5.0.8
+Copyright (c) 2025 TradingView, Inc. https://www.tradingview.com/
+
+The copy embedded in index.html is licensed under the Apache License,
+Version 2.0. Its copyright notice, modification notice and licence text
+are included in index.html. The Commons Clause condition for ChartLab
+does not apply to this third-party library.
+
+Modified for ChartLab on 2026-12-13 to detach pending chart updates
+before rendering screenshots and to avoid self-merging update queues.

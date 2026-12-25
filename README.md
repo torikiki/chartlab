@@ -51,4 +51,12 @@ python3 -m unittest discover -s tests -v
 node --test tests/chartlab.test.mjs
 ```
 
+## Licence
+
+ChartLab’s original code and documentation use the [ChartLab Source-Available License](LICENSE). The Apache 2.0 base terms and the Commons Clause v1.0 condition apply together.
+
+You can use ChartLab at home or at work, modify it and share free copies under these terms. Selling ChartLab or charging for a product or service whose value comes entirely or substantially from ChartLab requires separate permission.
+
+See [NOTICE](NOTICE) for third-party credits and terms.
+
 The embedded TradingView [Lightweight Charts™](https://www.tradingview.com/lightweight-charts/) v5.0.8 includes a ChartLab modification for screenshot rendering. The source retains TradingView's copyright, modification notice and Apache 2.0 licence.
