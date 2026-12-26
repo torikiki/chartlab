@@ -279,6 +279,18 @@ h2{font-size:19px;letter-spacing:-.4px}
 }
 @media(max-width:520px){.kpis,.infoGrid{grid-template-columns:repeat(2,1fr)}.brand{font-size:14px}#sideTabs{margin-bottom:8px}.modalHead{gap:4px}.modalHead h2{font-size:16px}.filters #scope{max-width:165px}.brandIcon{width:40px}}
 
+#jumpControls{display:inline-flex;white-space:nowrap}
+#jumpControls button{color:#b4d2ff;background:#1c2a43;border-color:#384f74}
+#jumpControls button:hover{background:#263c60}
+#jumpNext{display:inline-flex;align-items:center;gap:5px;border-radius:6px 0 0 6px}
+#jumpSettings{border-radius:0 6px 6px 0;border-left:0;display:grid;place-items:center}
+#jumpDialog{width:min(360px,94vw);height:fit-content;overflow:auto}
+#jumpForm{display:grid;gap:14px;padding:18px 22px 22px}
+#jumpForm .row{justify-content:space-between;margin:0}
+#jumpForm input[type=time]{width:132px}
+#jumpForm input:disabled{opacity:.42}
+#jumpForm .note{line-height:1.55}
+#jumpForm footer{display:flex;justify-content:flex-end;gap:8px}
 #quickTrade{display:inline-flex;align-items:stretch;gap:4px;padding-left:9px;margin-left:4px;border-left:1px solid #37435b}
 #info #quickTrade .buy,#info #quickTrade .sell{min-width:50px}
 #quickTrade button:disabled{filter:saturate(.6)}
@@ -323,6 +335,16 @@ h2{font-size:19px;letter-spacing:-.4px}
 <button id="panelSwitch" aria-label="Toggle sidebar" title="Toggle sidebar" aria-expanded="true" aria-controls="side">
 <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="3" width="16" height="14" rx="2"/><path d="M12 3v14"/><path stroke-width="3" d="M15 5v10"/></svg><span>Sidebar</span></button>
 </header>
+<dialog id="jumpDialog" class="modal" aria-labelledby="jumpTitle">
+  <div class="modalHead"><div><div class="eyebrow">Replay · Broker time</div><h2 id="jumpTitle">Daily jump times</h2></div>
+    <button class="x" data-dismiss aria-label="Close">×</button></div>
+  <form id="jumpForm">
+    <div class="row"><label for="jumpFirst">First time</label><input id="jumpFirst" type="time" required></div>
+    <div class="row"><label><input id="jumpTwice" type="checkbox"> Second time</label><input id="jumpSecond" type="time" aria-label="Second time" required></div>
+    <p class="note">Click Next or press <strong>J</strong> to jump and pause. Times repeat in order each day. Gaps are skipped. Choose times that match a source candle close.</p>
+    <footer><button type="button" data-dismiss>Cancel</button><button class="on" type="submit">Save times</button></footer>
+  </form>
+</dialog>
 <dialog id="historyDialog" aria-labelledby="historyName">
   <div class="historyTop"><strong id="historyName"></strong><button id="dismissHistory">Close</button></div>
   <div id="historyBody"></div>
@@ -407,6 +429,10 @@ h2{font-size:19px;letter-spacing:-.4px}
       <p id="tradeHint" class="note">Choose Pick start, then click a candle to begin at its close. Press Space to play or pause. Step with ← and →.</p>
       <div class="row" id="transport"><button id="pickStart">Pick start</button><button id="stepBack" title="Step back (←)" aria-label="Step back">◀</button><button id="stepFwd" title="Step forward (→)" aria-label="Step forward">▶</button>
         <button id="play" title="Play or pause replay (Space)" aria-keyshortcuts="Space">Play</button><select id="speed"><option value="1000">1/s</option><option value="400" selected>2.5/s</option><option value="150">7/s</option><option value="40">25/s</option></select>
+        <span id="jumpControls" role="group" aria-label="Fast forward">
+          <button id="jumpNext" aria-keyshortcuts="J"><svg width="12" height="10" viewBox="0 0 12 10" fill="currentColor" aria-hidden="true"><path d="M0 0l6 5-6 5zm6 0 6 5-6 5z"/></svg><span id="jumpLabel">Next time</span></button>
+          <button id="jumpSettings" aria-haspopup="dialog" aria-controls="jumpDialog" aria-label="Edit daily jump times" title="Edit daily jump times"><svg width="10" height="6" viewBox="0 0 10 6" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M1 1l4 4 4-4"/></svg></button>
+        </span>
         <button id="exitReplay">Exit</button>
         <span id="quickTrade" role="group" aria-label="Replay orders">
           <button class="buy" id="topBuy" title="Draft a buy with your order ticket settings">Buy</button>
@@ -1384,14 +1410,73 @@ function step(d) {
   }
   if (replay.pos?.draft) { stopPlay(); return msg('Confirm or cancel the order first.'); }
   const next = data[cursor.partial ? i : i+1];
-  const t0 = replay.time, t1 = next && Math.min(barEnd(next.time,seconds),historyEnd);
-  if (!next || t1 <= t0) { stopPlay(); return msg('End of data.'); }
+  const end = next && Math.min(barEnd(next.time,seconds),historyEnd);
+  if (!next || end <= replay.time) { stopPlay(); return msg('End of data.'); }
+  advanceReplay(end);
+}
+function advanceReplay(target) {
+  // Keep the same fill source per step as Play, including when finer history
+  // covers only part of the jump. Render at an exit for the journal snapshot.
   if (replay.pos) {
-    // Process fills once, regardless of how many views are open.
-    const {a,s} = fillSource(t0,t1); executingSec=s;
-    for (let j = firstAtOrAfter(a,t0); j < a.length && barEnd(a[j].time,s) <= t1; j++) processReplayBar(a[j]);
+    const {data,seconds,cursor} = fastest();
+    let i = cursor.idx + (cursor.partial ? 0 : 1);
+    for (let from = replay.time; replay.pos && from < target && i < data.length; i++) {
+      const end = Math.min(barEnd(data[i].time,seconds),target);
+      const {a,s} = fillSource(from,end);
+      executingSec = s;
+      for (let j = firstAtOrAfter(a,from); replay.pos && j < a.length && barEnd(a[j].time,s) <= end; j++) {
+        processReplayBar(a[j]);
+      }
+      if (!replay.pos && end < target) {
+        replay.time = end;
+        syncReplay(true);
+      }
+      from = end;
+    }
   }
-  replay.time = t1; msg(''); syncReplay(true);
+  replay.time = target; msg(''); syncReplay(true);
+}
+
+// Broker timestamps are wall-clock seconds, independent of the computer's zone.
+function nextReplayStop(rows, seconds, now, limit, times) {
+  const offsets = times.map(t => Number(t.slice(0,2))*3600 + Number(t.slice(3))*60).sort((a,b)=>a-b);
+  for (let day = bucket(now,86400); day <= limit; day += 86400) {
+    for (const offset of offsets) {
+      const time = day + offset;
+      if (time <= now) continue;
+      if (time > limit) return null;
+      const bar = rows[firstAtOrAfter(rows,time)-1];
+      if (!bar) continue;
+      const close = barEnd(bar.time,seconds);
+      if (close < time) continue; // Market closed or data missing.
+      return {time, insideBar:close > time};
+    }
+  }
+  return null;
+}
+const jumpKey = 'chartlab-jump-times';
+let jumpTimes = ['09:00','14:00'];
+try {
+  const saved = JSON.parse(localStorage.getItem(jumpKey));
+  if (Array.isArray(saved) && [1,2].includes(saved.length) &&
+      saved.every(t => typeof t === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(t))) jumpTimes = saved;
+} catch {}
+function jumpTarget() {
+  return replay.on ? nextReplayStop(base,baseSec,replay.time,historyEnd,jumpTimes) : null;
+}
+function showJumpTarget() {
+  const stop = jumpTarget();
+  $('jumpLabel').textContent = stop ? 'Next '+fmtTime(stop.time).slice(-5) : 'Next time';
+  $('jumpNext').title = 'Jump and pause (J) · '+(stop ? fmtTime(stop.time) : jumpTimes.join(' / '))+' broker time';
+}
+function jumpNext() {
+  stopPlay();
+  if (!replay.on || replay.picking) return msg(replay.picking ? 'Click a candle to start.' : 'Pick a start first.');
+  if (replay.pos?.draft) return msg('Confirm or cancel the order first.');
+  const stop = jumpTarget();
+  if (!stop) return msg('No more scheduled times in this history.');
+  if (stop.insideBar) return msg(fmtTime(stop.time).slice(-5)+' needs finer data than '+tfName(baseSec)+'. Choose a smaller timeframe or edit jump times.');
+  advanceReplay(stop.time);
 }
 function exitReplay() {
   pauseBook(); stopPlay(); replay.on = replay.picking = false; replay.pos = null;
@@ -1738,6 +1823,7 @@ async function ensureSymbolData() {
   }
 }
 function showClock() {
+  showJumpTarget();
   if (!base.length) return;
   const stamp = replay.on ? 'Replay · '+fmtTime(replay.time)+'   /   ' : '';
   $('clock').textContent = stamp+'Step '+tfName(fastest().seconds)+'   ·   Source '+tfName(baseSec);
@@ -2775,6 +2861,26 @@ $('pickStart').onclick = () => { if (!bars.length) return msg('Load data first.'
 $('tabReplay').addEventListener('click',dockTransport);
 $('tabBt').addEventListener('click',dockTransport);
 $('stepFwd').onclick = () => step(1); $('stepBack').onclick = () => step(-1);
+$('jumpNext').onclick = jumpNext;
+$('jumpSettings').onclick = () => {
+  stopPlay();
+  $('jumpFirst').value = jumpTimes[0];
+  $('jumpTwice').checked = jumpTimes.length === 2;
+  $('jumpSecond').value = jumpTimes[1] || '14:00';
+  $('jumpSecond').disabled = !on('jumpTwice');
+  $('jumpDialog').showModal();
+};
+$('jumpTwice').onchange = () => { $('jumpSecond').disabled = !on('jumpTwice'); };
+$('jumpForm').onsubmit = e => {
+  e.preventDefault();
+  jumpTimes = [$('jumpFirst').value];
+  if (on('jumpTwice') && $('jumpSecond').value !== jumpTimes[0]) jumpTimes.push($('jumpSecond').value);
+  $('jumpDialog').close();
+  showJumpTarget();
+  msg('');
+  try { localStorage.setItem(jumpKey,JSON.stringify(jumpTimes)); }
+  catch { msg('Jump times are set for this tab only.'); }
+};
 function togglePlay() {
   if (replay.timer) return stopPlay();
   if (!replay.on || replay.picking) return msg(replay.picking ? 'Click a candle to start.' : 'Pick a start first.');
@@ -2799,6 +2905,12 @@ $('chartPanel').addEventListener('click', e => {
 document.addEventListener('keydown', e => {
   if (e.defaultPrevented || e.isComposing || document.querySelector('dialog[open]') ||
       e.target.isContentEditable || e.target.closest('input, select, textarea, summary, [role="textbox"]')) return;
+  if (e.key === 'j' || e.key === 'J') {
+    if (!replay.on || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    e.preventDefault();
+    if (!e.repeat) jumpNext();
+    return;
+  }
   if (e.code === 'Space' || e.key === ' ') {
     if (!replay.on || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
     // Suppress scrolling and the native click on the last focused button, even on repeat.

@@ -11,6 +11,14 @@ Replay historical candles, practise trades on two synchronised charts and review
 3. Click **Try demo**, choose **Pick start** and click a candle. Replay starts at its close.
 4. Press **Space** to play or pause. Use **←** and **→** to step through candles. Open **Journal** to review trades, screenshots and performance.
 
+## Jump to a trading time
+
+During replay, click **Next 09:00** or press **J** to fast-forward and pause. The button shows the next stop. By default, each press moves to 09:00, then 14:00, then 09:00 on the next available day, using the broker clock. **Play** still runs continuously.
+
+Use the arrow beside **Next** to edit the times or untick **Second time** for one stop per day. The browser remembers your choices. If a time falls inside a source candle, select a finer timeframe or change the time. Gaps without a candle closing at the target are skipped.
+
+A jump to 09:00 on M15 shows the candle that opened at 08:45. Pending orders, stops and targets are processed as in normal replay. Confirm or cancel any draft before jumping.
+
 ## Run at a consistent local address
 
 On Windows with Python 3 installed, double-click **Start-ChartLab.cmd**. It opens the bundled app in Edge. To use a different ChartLab HTML file, drag it onto the launcher.

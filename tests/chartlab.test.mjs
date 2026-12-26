@@ -55,3 +55,59 @@ test('demo candles are ordered and usable for replay', () => {
   assert.ok(bars.every((b, i) => (!i || b.time > bars[i - 1].time)
     && b.low <= Math.min(b.open, b.close) && b.high >= Math.max(b.open, b.close)));
 });
+
+const { nextReplayStop } = runInNewContext([
+  section('const periods =', 'async function inspectFile('),
+  section('function firstAtOrAfter(', 'function processReplayBar('),
+  section('function nextReplayStop(', 'const jumpKey ='),
+  '({nextReplayStop})'
+].join('\n'));
+
+test('daily stops use broker closes, advance strictly and skip weekends', () => {
+  const hour = 3600, friday = Date.UTC(2024,0,5)/1000, monday = friday + 72*hour;
+  const rows = [friday+8*hour,friday+13*hour,monday+8*hour].map(time=>({time}));
+  const next = (now,times=['14:00','09:00']) => nextReplayStop(rows,hour,now,monday+9*hour,times);
+  assert.equal(next(friday+7*hour).time, friday+9*hour);
+  assert.equal(next(friday+9*hour).time, friday+14*hour);
+  assert.equal(next(friday+14*hour).time, monday+9*hour);
+  assert.equal(next(friday+9*hour,['09:00']).time, monday+9*hour);
+  assert.equal(next(monday+9*hour), null);
+});
+
+test('midnight and minute stops never round forward to a future close', () => {
+  const day = Date.UTC(2024,0,5)/1000;
+  const rows = [{time:day-900},{time:day},{time:day+900}];
+  const next = now => nextReplayStop(rows,900,now,day+1800,['00:00','00:15']);
+  assert.equal(next(day-900).time,day);
+  assert.equal(next(day).time,day+900);
+  assert.equal(next(day).insideBar,false);
+  assert.equal(nextReplayStop(rows,900,day,day+1800,['00:10']).insideBar,true);
+  assert.equal(nextReplayStop(rows,900,day,day+899,['00:15']),null);
+});
+
+test('fast forward processes pending orders and journals exits at the replay step', () => {
+  const rows = [0,60,120,180,240,300].map(time=>({time,open:10,high:11,low:9,close:10}));
+  rows[2].low=8;
+  rows[4].high=14;
+  const replay = {time:120,pos:{side:'buy',pending:'limit',entry:8,tp:13,lots:1},trades:[]};
+  const paints = [];
+  const { advanceReplay } = runInNewContext([
+    section('function firstAtOrAfter(', 'const first = createView('),
+    section('function exitCheck(', 'function stats('),
+    section('function advanceReplay(', 'function nextReplayStop('),
+    'let executingSec; ({advanceReplay})'
+  ].join('\n'), {
+    replay, num:()=>0, msg:()=>{}, trackBar:()=>{},
+    registerFill:(p,t)=>{p.at=t},
+    fastest:()=>({data:rows,seconds:60,cursor:{idx:1}}),
+    barEnd:(t,s)=>t+s, fillSource:()=>({a:rows,s:60}), syncReplay:()=>paints.push(replay.time)
+  });
+  advanceReplay(360);
+  assert.deepEqual(paints,[300,360]);
+  assert.equal(replay.pos,null);
+  assert.equal(replay.trades.length,1);
+  const [trade]=replay.trades;
+  assert.equal(trade.at,120);
+  assert.equal(trade.exitTime,240);
+  assert.equal(trade.why,'TP');
+});
