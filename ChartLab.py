@@ -1,11 +1,27 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-import os, sys, webbrowser
+import errno, os, sys, webbrowser
 from pathlib import Path
 from urllib.parse import urlsplit
 
 HOST = "127.0.0.1"
 PORT = 8765
 URL = f"http://{HOST}:{PORT}/"
+
+class Server(ThreadingHTTPServer):
+    # On Windows, address reuse lets a second launcher start while an older one
+    # keeps answering the browser. Elsewhere it only allows a quick restart.
+    allow_reuse_address = sys.platform != "win32"
+
+def open_server(data):
+    try:
+        return Server((HOST, PORT), handler_for(data))
+    except OSError as exc:
+        if exc.errno != errno.EADDRINUSE:
+            raise
+        raise RuntimeError(
+            f"{URL} is already in use, probably by another ChartLab window.\n"
+            "Close that window, then start ChartLab again."
+        ) from exc
 
 def handler_for(data):
     class Chart(BaseHTTPRequestHandler):
@@ -39,7 +55,7 @@ def main():
     if path.suffix.lower() != ".html":
         raise ValueError("Select your ChartLab .html file.")
     data = path.read_bytes()
-    with ThreadingHTTPServer((HOST, PORT), handler_for(data)) as server:
+    with open_server(data) as server:
         print("ChartLab | Local replay", path, URL, "Keep this window open. Press Ctrl+C to stop.", sep="\n",flush=True)
         try:
             if sys.platform == "win32":

@@ -2,6 +2,7 @@ from http.client import HTTPConnection
 from pathlib import Path
 from threading import Thread
 import unittest
+from unittest.mock import patch
 
 import ChartLab
 
@@ -10,7 +11,7 @@ class LauncherTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.app = Path(ChartLab.__file__).with_name("index.html").read_bytes()
-        cls.server = ChartLab.ThreadingHTTPServer(
+        cls.server = ChartLab.Server(
             (ChartLab.HOST, 0), ChartLab.handler_for(cls.app)
         )
         cls.addClassCleanup(cls.server.server_close)
@@ -30,6 +31,12 @@ class LauncherTest(unittest.TestCase):
         self.assertEqual(headers.get_content_type(), "text/html")
         self.assertTrue(body == self.app)
         self.assertIn(b'id="startDemo"', body)
+
+    def test_refuse_a_second_launcher(self):
+        with patch.object(ChartLab, "PORT", self.server.server_port):
+            with self.assertRaisesRegex(RuntimeError, "already in use"):
+                ChartLab.open_server(b"newer copy")
+        self.assertEqual(self.request("/")[2], self.app)
 
     def test_head(self):
         status, headers, body = self.request("/", "HEAD")

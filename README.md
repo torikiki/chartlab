@@ -31,7 +31,7 @@ On Windows with Python 3 installed, double-click **Start-ChartLab.cmd**. It open
 
 On macOS or Linux, run `python3 -I ChartLab.py` from the repository folder.
 
-The launcher serves the selected HTML at [http://127.0.0.1:8765/](http://127.0.0.1:8765/). Keep the terminal open. Press **Ctrl+C** to stop it. Restart after editing the HTML.
+The launcher serves the selected HTML at [http://127.0.0.1:8765/](http://127.0.0.1:8765/). Keep the terminal open. Press **Ctrl+C** to stop it. Restart after editing the HTML. If another ChartLab window is already running, the launcher stops and asks you to close it first.
 
 ## Bring your journal with you
 
