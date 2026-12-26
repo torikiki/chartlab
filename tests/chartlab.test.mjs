@@ -111,3 +111,27 @@ test('fast forward processes pending orders and journals exits at the replay ste
   assert.equal(trade.exitTime,240);
   assert.equal(trade.why,'TP');
 });
+
+const { I, formingAtr } = runInNewContext([
+  section('const I = {', 'const num = id =>'),
+  '({I, formingAtr})'
+].join('\n'));
+
+test('ATR(1) includes gaps and ATR(2) uses Wilder smoothing', () => {
+  const bars = [{high:11,low:9,close:10},{high:16,low:14,close:15},{high:16,low:14,close:15}];
+  assert.deepEqual([...I.atr(bars,1)],[2,6,2]);
+  assert.deepEqual([...I.atr(bars,2)],[null,4,3]);
+  assert.deepEqual([...I.atr(bars,14)],[null,null,null]);
+});
+
+test('both ATR readings use only revealed prices on a forming candle', () => {
+  const bars = Array.from({length:18},(_,i)=>({high:20+i,low:8,close:10}));
+  const partial = {high:12,low:9,close:11};
+  for (const n of [1,2,14]) {
+    const closed = I.atr(bars,n);
+    for (let i=0;i<bars.length;i++) {
+      const expected = I.atr([...bars.slice(0,i),partial],n)[i];
+      assert.equal(formingAtr(bars,i,partial,n,closed),expected);
+    }
+  }
+});

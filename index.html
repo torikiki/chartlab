@@ -93,6 +93,9 @@
   .legend .metrics {display:inline-flex; gap:10px; align-items:baseline; margin-left:8px; max-width:100%; flex-wrap:wrap; row-gap:0}
   .legend .metrics .rsi {color:#bfa5ff}
   .legend .metrics .atr {color:#ffa079}
+  .legend .metrics .extraAtr {font:inherit;line-height:inherit;color:#64d5ca;background:none;border:0;padding:0;white-space:nowrap}
+  .legend .extraAtr u {text-decoration:dotted underline;text-underline-offset:3px}
+  .legend .extraAtr:hover u {text-decoration-style:solid}
   .legend .metrics b {font-weight:600; color:#e4e9f2}
   .legend .metrics > em {font-style:normal; white-space:nowrap}
   #info {min-height:28px}
@@ -395,6 +398,9 @@ h2{font-size:19px;letter-spacing:-.4px}
     <div class="row"><label><input type="checkbox" id="i_rsi" title="Show the RSI panel below each chart"> RSI</label><input type="number" id="p_rsi" min="1" step="1" value="14" aria-label="RSI period" title="Period for both chart headers and optional indicator panels">
       <label><input type="checkbox" id="i_atr" title="Show the ATR panel below each chart"> ATR</label><input type="number" id="p_atr" min="1" step="1" value="14" aria-label="ATR period" title="Period for both chart headers and optional indicator panels">
       <label><input type="checkbox" id="i_vol"> Volume</label></div>
+    <div class="row"><label for="extraAtrPeriod">Second ATR period</label>
+      <input type="number" id="extraAtrPeriod" min="1" step="1" value="1" required>
+      <small class="note">Both chart headers</small></div>
     <div class="row"><label><input type="checkbox" id="i_fvg"> FVG last</label><input type="number" id="p_fvg" value="10">
       <label><input type="checkbox" id="i_fvgOpen"> only unfilled</label></div>
     <h3>Levels (high / low)</h3>
@@ -611,10 +617,25 @@ const I = {
       if (state) {state.gain[i]=g;state.loss[i]=l;}
     } return r; },
   atr(b, n) { const r = Array(b.length).fill(null); let a = 0;
-    for (let i = 0; i < b.length; i++) { const tr = i === 0 ? b[i].high-b[i].low : Math.max(b[i].high-b[i].low, Math.abs(b[i].high-b[i-1].close), Math.abs(b[i].low-b[i-1].close));
+    for (let i = 0; i < b.length; i++) { const tr = trueRange(b[i],b[i-1]);
       if (i < n) { a += tr; if (i === n-1) { a /= n; r[i] = a; } } else { a = (a*(n-1)+tr)/n; r[i] = a; } } return r; },
   std(a, n) { const m = I.sma(a, n); return a.map((_, i) => { if (m[i] === null) return null; let s = 0; for (let j = i-n+1; j <= i; j++) s += (a[j]-m[i])**2; return Math.sqrt(s/n); }); },
 };
+function trueRange(bar, previous) {
+  const range = bar.high - bar.low;
+  return previous ? Math.max(range,Math.abs(bar.high-previous.close),Math.abs(bar.low-previous.close)) : range;
+}
+function formingAtr(bars, i, partial, period, closed) {
+  if (i < period-1) return null;
+  const tr = trueRange(partial,bars[i-1]);
+  if (period === 1) return tr;
+  if (i === period-1) {
+    let sum = 0;
+    for (let j=0; j<i; j++) sum += trueRange(bars[j],bars[j-1]);
+    return (sum+tr)/period;
+  }
+  return (closed[i-1]*(period-1)+tr)/period;
+}
 const num = id => +$(id).value;
 const on = id => $(id).checked;
 
@@ -743,8 +764,24 @@ function setTool(t) { tool = tool === t ? null : t; document.querySelectorAll('[
   document.querySelectorAll('[data-tool]').forEach(b => b.onclick = () => setTool(b.dataset.tool));
   $('undoDraw').onclick = () => { drawings.pop(); saveDrawings(); };
   $('clearDraw').onclick = () => { if (drawings.length) { drawings = []; saveDrawings(); } };
+const extraAtrKey = 'chartlab-second-atr';
+function extraAtrPeriod() {
+  const n = num('extraAtrPeriod');
+  if (!Number.isSafeInteger(n) || n < 1) $('extraAtrPeriod').value = '1';
+  return num('extraAtrPeriod');
+}
+try {
+  $('extraAtrPeriod').value = localStorage.getItem(extraAtrKey) || '1';
+  extraAtrPeriod();
+} catch {}
 function createView(suffix) {
   const host = $('chart' + suffix), legendEl = $('legend' + suffix), statusEl = $('state' + suffix);
+  legendEl.addEventListener('click', e => {
+    if (!e.target.closest('.extraAtr')) return;
+    switchTab('chartPanel');
+    $('extraAtrPeriod').focus();
+    $('extraAtrPeriod').select();
+  });
   let bars = [], tfSec = 60, cursor = { idx:-1, partial:null };
   let drag = null, measure = null, painted = 0, wasPartial = false, previousTime = null;
   let chart, candle, markersApi, series = {}, ind = {};
@@ -787,7 +824,7 @@ function createView(suffix) {
     if (on('i_ema2')) ind.ema2 = I.ema(c, num('p_ema2'));
     if (on('i_sma')) ind.sma = I.sma(c, num('p_sma'));
     if (on('i_bb')) { const m = I.sma(c, num('p_bb')), s = I.std(c, num('p_bb')), k = num('p_bbk'); ind.bbM = m; ind.bbU = m.map((v,i) => v === null ? null : v + k*s[i]); ind.bbL = m.map((v,i) => v === null ? null : v - k*s[i]); }
-    // The checkboxes control the panels. The two header values are always available.
+    // The checkboxes control the panels. Header values are always available.
     const period = id => {
       const n = num(id);
       if (!Number.isSafeInteger(n) || n<1) $(id).value=14;
@@ -796,12 +833,23 @@ function createView(suffix) {
     ind.nr=period('p_rsi'); ind.na=period('p_atr');
     ind.rsi=I.rsi(c,ind.nr,ind);
     ind.atr=I.atr(bars,ind.na);
+    computeExtraAtr();
+  }
+  function computeExtraAtr() {
+    ind.extraPeriod = extraAtrPeriod();
+    ind.extraAtr = ind.extraPeriod === ind.na ? ind.atr : I.atr(bars,ind.extraPeriod);
+  }
+  function refreshExtraAtr() {
+    if (!bars.length) return;
+    computeExtraAtr();
+    if (cursor.partial) cursor.live = formingIndicators(cursor.idx,cursor.partial);
+    legend(null);
   }
   function formingIndicators(i,b) {
     // Advance Wilder smoothing once from the previous closed bar. Every replay
     // step starts at that same state, even when revisiting a partially formed bar.
     const {nr,na}=ind;
-    let rsi=null, atr=null;
+    let rsi=null;
     if (i>=nr) {
       const delta=b.close-bars[i-1].close;
       // The buffer before the first full period holds sums, then averages.
@@ -810,14 +858,8 @@ function createView(suffix) {
       const loss=(ind.loss[i-1]*weight+Math.max(-delta,0))/nr;
       rsi=loss===0?100:100-100/(1+gain/loss);
     }
-    if (i===na-1) {
-      atr=I.atr([...bars.slice(0,i),b],na)[i];
-    } else if (i>=na) {
-      const prev=bars[i-1].close;
-      const tr=Math.max(b.high-b.low,Math.abs(b.high-prev),Math.abs(b.low-prev));
-      atr=(ind.atr[i-1]*(na-1)+tr)/na;
-    }
-    return {rsi,atr};
+    return {rsi, atr:formingAtr(bars,i,b,na,ind.atr),
+      extraAtr:formingAtr(bars,i,b,ind.extraPeriod,ind.extraAtr)};
   }
   function indicatorAt(k,i) {
     if (cursor.partial && i===cursor.idx) return cursor.live[k]??null;
@@ -885,7 +927,9 @@ function createView(suffix) {
       '<span>'+k[0].toUpperCase()+' <b>'+f(b[k])+'</b></span>').join('');
     const rsi=indicatorAt('rsi',i), atr=indicatorAt('atr',i);
     s+='<span class="metrics"><em class="rsi">RSI('+ind.nr+') <b>'+(rsi==null?'–':rsi.toFixed(2))+
-       '</b></em><em class="atr">ATR('+ind.na+') <b>'+f(atr)+'</b></em></span>';
+       '</b></em><em class="atr">ATR('+ind.na+') <b>'+f(atr)+'</b></em>'+
+       '<button class="extraAtr" title="Change second ATR period"><u>ATR('+ind.extraPeriod+')</u> <b>'+
+       f(indicatorAt('extraAtr',i))+'</b></button></span>';
     for (const k of ['ema1','ema2','sma']) if (ind[k]) s+=' <span>'+k.replace(/\d/,'').toUpperCase()+' <b>'+f(indicatorAt(k,i))+'</b></span>';
     statusEl.textContent = cursor.partial && i===cursor.idx ? 'Forming' : '';
     legendEl.innerHTML = s;
@@ -1290,7 +1334,7 @@ function createView(suffix) {
     bars = []; ind = {}; series = {}; levels = []; posLines = []; sessFlags = null;
     drag = measure = lineDrag = null;
   }
-  return { setup, dispose, clearPointer, render, drawOverlay, drawMarkers, drawOrder, drawLevels, refreshLevelSwitches, highlight, current,
+  return { setup, dispose, clearPointer, render, drawOverlay, drawMarkers, drawOrder, drawLevels, refreshLevelSwitches, refreshExtraAtr, highlight, current,
     snap(){ return chart.takeScreenshot(); },get data(){return bars}, get seconds(){return tfSec}, get cursor(){return cursor} };
 
 }
@@ -2187,6 +2231,14 @@ $('demoBtn').onclick = () => {
 };
 $('tf2').value='3600';
 $('dual').onclick=()=>configure(selected,!dual,true);
+$('extraAtrPeriod').onchange = () => {
+  const period = extraAtrPeriod();
+  try { localStorage.setItem(extraAtrKey,String(period)); } catch {}
+  for (const v of views()) v.refreshExtraAtr();
+};
+$('extraAtrPeriod').onkeydown = e => {
+  if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
+};
 $('layout').onchange=()=> { $('charts').classList.toggle('stack',$('layout').value==='stack'); $('layout').blur(); };
 for (const id of ['tf','tf2']) $(id).onchange=()=>{ $(id).blur(); configure(); };
 document.querySelectorAll('aside input[id^=i_], aside input[id^=p_], aside input[id^=l_], aside input[id^=s_], aside select[id^=s_]').forEach(el => el.onchange = () => {

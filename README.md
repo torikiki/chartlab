@@ -11,6 +11,12 @@ Replay historical candles, practise trades on two synchronised charts and review
 3. Click **Try demo**, choose **Pick start** and click a candle. Replay starts at its close.
 4. Press **Space** to play or pause. Use **←** and **→** to step through candles. Open **Journal** to review trades, screenshots and performance.
 
+## Compare two ATR periods
+
+The chart header shows ATR(14) and a second ATR that defaults to ATR(1). Click the teal ATR label or open **Chart → Indicators → Second ATR period**. Enter a positive whole number and press **Enter**. Each chart uses its own timeframe. The browser remembers the period, and saved replays keep their own settings.
+
+ATR(1) shows the candle’s true range, including any gap from the previous close. Longer periods use Wilder smoothing. Both readings follow the crosshair and use only prices already revealed during replay.
+
 ## Jump to a trading time
 
 During replay, click **Next 09:00** or press **J** to fast-forward and pause. The button shows the next stop. By default, each press moves to 09:00, then 14:00, then 09:00 on the next available day, using the broker clock. **Play** still runs continuously.
