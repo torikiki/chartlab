@@ -135,3 +135,101 @@ test('both ATR readings use only revealed prices on a forming candle', () => {
     }
   }
 });
+
+const { rvHistory, rvForming, rvColor, rvDefaults } = runInNewContext([
+  section('const rvColors', 'const num = id =>'),
+  section('function firstAtOrAfter(', 'function processReplayBar('),
+  '({rvHistory, rvForming, rvColor, rvDefaults})'
+].join('\n'));
+
+const bar = (day, hour, volume, minute = 0) => ({
+  time: Date.UTC(2024, 0, day, hour, minute) / 1000, volume
+});
+
+test('RVOL uses preceding matching weekdays, excluding weekends and missing slots', () => {
+  const values = [1200, 1450, 1100, 1350, 1400, 999, 999, 777, 2340, 500];
+  const rows = values.flatMap((v, i) => [bar(i+1, 8, 9999), bar(i+1, 9, v)]);
+  rows[15].volumeMissing = true;
+  const { mean } = rvHistory(rows, 5, false);
+  for (const i of [9, 11, 15]) assert.equal(mean[i], 0);
+  assert.equal(2340 / mean[17], 1.8);
+  assert.equal(mean[19], (6500 - 1200 + 2340) / 5);
+  assert.equal(rvHistory(rows, 7, false).mean[19], 0);
+});
+
+test('cumulative volume resets at broker midnight and excludes later candles', () => {
+  const rows = [1, 2, 3].flatMap(d => [bar(d, 0, d), bar(d, 9, d*2), bar(d, 10, 999)]);
+  const { totals, mean } = rvHistory(rows, 2, true);
+  assert.equal(totals[7], 9);
+  assert.equal(mean[7], 4.5);
+});
+
+test('forming RVOL matches elapsed minutes without looking ahead', () => {
+  const rows = Array.from({length: 8}, (_, i) => i+1).flatMap(d =>
+    [bar(d, 8, 3), bar(d, 9, d), bar(d, 9, 999, 15)]);
+  const live = cumulative => rvForming(rows, 900, bar(8, 9).time, bar(8, 9, 0, 15).time, 5, cumulative);
+  assert.equal(live(false).value, 8/3);
+  assert.equal(live(true).value, 11/6);
+  rows.at(-1).volume = 1e7;
+  assert.equal(live(false).value, 8/3);
+});
+
+test('RVOL colour bands apply the chosen boundaries', () => {
+  assert.equal(rvColor(1.2, rvDefaults), rvColor(1, rvDefaults));
+  assert.notEqual(rvColor(1.21, rvDefaults), rvColor(1, rvDefaults));
+  assert.equal(rvColor(1.21, [0.5, 0.8, 1.3, 2]), rvColor(1, rvDefaults));
+});
+
+test('third chart can drive replay and stops doing so when hidden', () => {
+  const model = runInNewContext([
+    section('const first = createView(', 'function drawMarkers()'),
+    section('function setMode(', 'function resetButtons()'),
+    '({setMode, views, fastest, curBar})'
+  ].join('\n'), {
+    createView: suffix => ({
+      seconds: suffix === '3' ? 300 : suffix === '2' ? 900 : 3600,
+      current: () => suffix, dispose() { this.disposed = true; }
+    }),
+    $: () => ({classList: {toggle() {}}, setAttribute() {}}),
+    layouts: {}, dockTransport() {}, applyLayout() {}
+  });
+  model.setMode(3);
+  const third = model.views()[2];
+  assert.equal(model.fastest(), third);
+  assert.equal(model.curBar(), '3');
+  model.setMode(2);
+  assert.equal(third.disposed, true);
+  assert.equal(model.fastest().seconds, 900);
+  model.setMode(1);
+  assert.equal(model.fastest().seconds, 3600);
+});
+
+test('startup selects side-by-side D1, H4 and M15 with the Chart sidebar', () => {
+  const elements = {};
+  const model = runInNewContext([
+    section('const periods =', 'async function inspectFile('),
+    section('const first = createView(', 'function drawMarkers()'),
+    section('const layouts=', 'const canBuild='),
+    'resetButtons();',
+    section('setMode(3);', 'overlayFrame();'),
+    '({chartCount, lastSettings, intervalOf})'
+  ].join('\n'), {
+    createView: () => ({setup() {}}),
+    $: id => elements[id] ??= {classList: {toggle() {}}, setAttribute() {}},
+    num: id => +elements[id].value,
+    dockTransport() {},
+    switchTab: panel => assert.equal(panel, 'chartPanel')
+  });
+  assert.equal(model.chartCount, 3);
+  assert.equal(elements.layout.value, 'side');
+  assert.deepEqual(['tf', 'tf2', 'tf3'].map(id => +elements[id].value), [86400, 14400, 900]);
+  assert.equal(model.intervalOf(demoData()), 900);
+  assert.equal(model.intervalOf([{time: 0}, {time: 3600}]), 3600);
+});
+
+test('default overlays include the five levels and session shading', () => {
+  const defaults = [...html.matchAll(/<input\b[^>]*\bchecked\b[^>]*>/g)]
+    .map(([tag]) => tag.match(/id="([^"]+)"/)?.[1]);
+  for (const id of ['l_d','l_w','l_m','l_3d','l_3w','s_on']) assert.ok(defaults.includes(id), id);
+  for (const id of ['s_current','s_previous','rvShow','i_vol']) assert.ok(!defaults.includes(id), id);
+});

@@ -49,12 +49,25 @@
   #workspace, .view {display:flex; flex-direction:column; min-width:0; min-height:0; flex:1; overflow:hidden}
   #charts {flex:1; display:flex; gap:0; background:#374153; min-height:0}
   .view {background:var(--bg)}
-  #charts:not(.dual) #pane2 {display:none}
+  #companions {display:flex;flex-direction:inherit;min-width:0;min-height:0;flex:1}
+  #charts:not(.dual) #companions, #charts:not(.triple) #pane3 {display:none}
+  #charts.focusLayout #companions {flex-direction:column}
+  #charts.triple .strip {gap:3px 6px;padding:4px 7px}
+  #charts.triple .legend {font-size:11px;line-height:1.45}
+  #charts.triple .metrics {gap:0 8px;margin-left:4px}
+  #charts.triple .legend {flex-basis:245px}
+  @media(max-width:1050px){
+    #workspace:has(.triple) #charts{min-height:690px}
+    #workspace:has(.triple){overflow-y:auto}
+  }
+  @media(max-width:800px){
+    #workspace:has(.triple){min-height:840px}
+  }
   #charts.stack {flex-direction:column}
   .plot {flex:1; min-height:0; min-width:0; position:relative; overflow:hidden}
   .overlay {position:absolute; left:0; top:0; z-index:4; pointer-events:none}
   .drawing .plot {cursor:crosshair}
-  #dual {display:inline-flex; gap:6px; align-items:center}
+  #dual, #triple {display:inline-flex; gap:6px; align-items:center}
   #ds {max-width:min(280px, 85vw)}
   #info,.strip {display:flex; flex-wrap:wrap; align-items:center; gap:5px 10px; padding:5px 10px; border-bottom:1px solid var(--line); font-size:12px}
   #info {background:#171c29; color:#aab4ca}
@@ -108,18 +121,18 @@
     #info #transport button {flex-grow:1}
   }
 
-  #divider {display:none; position:relative; flex:0 0 10px; align-self:stretch;
+  .grip {display:none; position:relative; flex:0 0 10px; align-self:stretch;
     align-items:center; justify-content:center; background:#202838; color:#8494ac;
     touch-action:none; user-select:none; z-index:6; outline:none}
-  #charts.dual #divider {display:flex}
-  #divider[aria-orientation="vertical"] {cursor:col-resize}
-  #divider[aria-orientation="horizontal"] {cursor:row-resize}
-  #divider::after {content:""; background:currentColor; border-radius:3px; width:3px; height:42px}
-  #divider[aria-orientation="horizontal"]::after {width:42px; height:3px}
-  #divider:hover, #divider:focus-visible, #charts.resizing #divider {background:#29487b; color:#bcd3ff}
+  #charts.dual > .grip, #charts.triple #divider2 {display:flex}
+  .grip[aria-orientation="vertical"] {cursor:col-resize}
+  .grip[aria-orientation="horizontal"] {cursor:row-resize}
+  .grip::after {content:""; background:currentColor; border-radius:3px; width:3px; height:42px}
+  .grip[aria-orientation="horizontal"]::after {width:42px; height:3px}
+  .grip:hover, .grip:focus-visible, #charts.resizing .grip {background:#29487b; color:#bcd3ff}
   #charts.resizing {user-select:none}
   #charts.resizing .view {pointer-events:none}
-  @media(pointer:coarse) {#divider {flex-basis:18px}}
+  @media(pointer:coarse) {.grip {flex-basis:18px}}
   #rOpen {font-variant-numeric:tabular-nums}
   #rOpen.waiting {color:#b4ceff}
   #historyDialog {width:min(580px,94vw); max-height:80dvh; padding:0 18px 12px; color:var(--txt); background:var(--panel); border:1px solid #3c465d; border-radius:9px}
@@ -318,13 +331,31 @@ h2{font-size:19px;letter-spacing:-.4px}
  #info #clock{white-space:normal}
  #info #transport button,#info #transport select{padding:4px 6px}
 }
+#rvPanel{border-block:1px solid var(--line);margin:12px 0;padding:4px 0 12px}
+#rvPanel .row:first-child{justify-content:space-between}
+#rvPanel select,#rvPanel summary{font-size:12px}
+#rvPanel summary{cursor:pointer;color:#a6c7ff}
+#rvPanel .note{font-size:11px;line-height:1.45;margin:5px 0}
+#rvPanel .row .note{margin-left:auto}
+#rvError{color:#ffb36b;font-size:12px}
+.rvScale{display:grid;grid-template-columns:repeat(4,8px minmax(0,1fr)) 8px;align-items:center;gap:5px;margin:9px 0 4px}
+#chartPanel .rvScale input[type=number]{width:100%;font-size:12px;appearance:textfield;text-align:center}
+.rvScale input::-webkit-inner-spin-button{appearance:none}
+.rvScale i{height:8px;border-radius:2px;background:#6599eb}
+.rvScale i:nth-of-type(2){background:#8996ae}
+.rvScale i:nth-of-type(3){background:#34bc95}
+.rvScale i:nth-of-type(4){background:#f3aa4d}
+.rvScale i:nth-of-type(5){background:#fa6577}
+.legend .metrics .rvRead{background:none;border:none;color:#9ebcff;padding:0;line-height:inherit;white-space:nowrap;font:inherit}
+.rvRead u{text-decoration:dotted underline;text-underline-offset:3px}
+.rvRead:hover u{text-decoration-style:solid}
 </style>
 </head>
 <body>
 <header>
   <div class="brand"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 13v8M12 3v15M20 6v8"/><path stroke-width="4" d="M4 15v3M12 8v6M20 8v3"/></svg>ChartLab</div>
   <span class="sym" id="symName">Chart Lab</span>
-  <select id="ds" aria-label="Symbol" title="Choose one symbol for both charts"><option value="">No symbol loaded</option></select>
+  <select id="ds" aria-label="Symbol" title="Choose one symbol for all charts"><option value="">No symbol loaded</option></select>
   <button id="loadFolder" title="Load CSV history from this folder and its subfolders">Load folder</button>
   <button id="reloadDir" class="on hidden" title="Load the data folder you used last time">Reload data</button>
   <button onclick="document.getElementById('file').click()" title="Pick one or more CSV files">Load files</button>
@@ -332,7 +363,8 @@ h2{font-size:19px;letter-spacing:-.4px}
   <button id="historyBtn" class="hidden" title="View files and date ranges for this symbol">History</button>
   <button id="demoBtn" title="Synthetic random data, only for trying the page">Demo data</button>
   <button id="dual" aria-pressed="false" title="Show two synchronized timeframes"><svg width="16" height="13" viewBox="0 0 16 13" fill="none" stroke="currentColor"><rect x=".75" y=".75" width="14.5" height="11.5" rx="1.5"/><path d="M8 1v11"/></svg>2 charts</button>
-  <select id="layout" class="hidden" aria-label="Chart layout"><option value="side">Side by side</option><option value="stack">Stacked</option></select>
+  <button id="triple" aria-pressed="false" title="Show three synchronized timeframes · Click again for one chart"><svg width="16" height="13" viewBox="0 0 16 13" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x=".75" y=".75" width="14.5" height="11.5" rx="1.5"/><path d="M8 1v11M8 6.5h7"/></svg>3 charts</button>
+  <select id="layout" class="hidden" aria-label="Chart layout"><option value="focus" id="focusOption" hidden>Main + two</option><option value="side" selected>Side by side</option><option value="stack">Stacked</option></select>
   <span class="tools"><button data-tool="hline" title="Horizontal line (click)">― H-line</button><button data-tool="box" title="Box (drag)">▭ Box</button><button data-tool="fib" title="Fibonacci (drag from start to end)">Fib</button>
     <button id="undoDraw" title="Remove last drawing">Undo</button><button id="clearDraw" title="Remove all drawings">Clear</button></span>
 <button id="panelSwitch" aria-label="Toggle sidebar" title="Toggle sidebar" aria-expanded="true" aria-controls="side">
@@ -368,9 +400,10 @@ h2{font-size:19px;letter-spacing:-.4px}
       </div>
       <div class="plot" id="chart"><svg id="ov" class="overlay"></svg></div>
     </section>
-    <div id="divider" role="separator" aria-controls="pane1 pane2" tabindex="0"
+    <div id="divider" class="grip" role="separator" aria-controls="pane1 companions" tabindex="0"
       aria-label="Resize charts" aria-orientation="vertical" aria-valuenow="50"
-      title="Drag to resize · Double-click for 50/50 · Arrow keys to adjust"></div>
+      title="Drag to resize · Double-click to reset · Arrow keys to adjust"></div>
+    <div id="companions">
     <section class="view" id="pane2">
       <div class="strip"><span class="tag">2</span>
         <select id="tf2" aria-label="Chart 2 timeframe" title="Chart 2 timeframe">    <option value="0">native</option><option value="60">M1</option><option value="300">M5</option><option value="900">M15</option><option value="1800">M30</option>
@@ -380,6 +413,19 @@ h2{font-size:19px;letter-spacing:-.4px}
       </div>
       <div class="plot" id="chart2"><svg id="ov2" class="overlay"></svg></div>
     </section>
+    <div id="divider2" class="grip" role="separator" aria-controls="pane2 pane3" tabindex="0"
+      aria-label="Resize charts 2 and 3" aria-orientation="horizontal" aria-valuenow="50"
+      title="Drag to resize · Double-click to reset · Arrow keys to adjust"></div>
+    <section class="view" id="pane3">
+      <div class="strip"><span class="tag">3</span>
+        <select id="tf3" aria-label="Chart 3 timeframe" title="Chart 3 timeframe">    <option value="0">native</option><option value="60">M1</option><option value="300">M5</option><option value="900">M15</option><option value="1800">M30</option>
+    <option value="3600">H1</option><option value="14400">H4</option><option value="86400">D1</option></select>
+        <span id="state3" class="status"></span>
+        <div id="legend3" class="legend"></div>
+      </div>
+      <div class="plot" id="chart3"><svg id="ov3" class="overlay"></svg></div>
+    </section>
+    </div>
     </div>
   </div>
   <aside id="side">
@@ -395,19 +441,36 @@ h2{font-size:19px;letter-spacing:-.4px}
       <label><input type="checkbox" id="i_ema2"> EMA</label><input type="number" id="p_ema2" value="50"></div>
     <div class="row"><label><input type="checkbox" id="i_sma"> SMA</label><input type="number" id="p_sma" value="200">
       <label><input type="checkbox" id="i_bb"> Bollinger</label><input type="number" id="p_bb" value="20"><input type="number" id="p_bbk" value="2" step="0.5"></div>
-    <div class="row"><label><input type="checkbox" id="i_rsi" title="Show the RSI panel below each chart"> RSI</label><input type="number" id="p_rsi" min="1" step="1" value="14" aria-label="RSI period" title="Period for both chart headers and optional indicator panels">
-      <label><input type="checkbox" id="i_atr" title="Show the ATR panel below each chart"> ATR</label><input type="number" id="p_atr" min="1" step="1" value="14" aria-label="ATR period" title="Period for both chart headers and optional indicator panels">
+    <div class="row"><label><input type="checkbox" id="i_rsi" title="Show the RSI panel below each chart"> RSI</label><input type="number" id="p_rsi" min="1" step="1" value="14" aria-label="RSI period" title="Period for all chart headers and optional indicator panels">
+      <label><input type="checkbox" id="i_atr" title="Show the ATR panel below each chart"> ATR</label><input type="number" id="p_atr" min="1" step="1" value="14" aria-label="ATR period" title="Period for all chart headers and optional indicator panels">
       <label><input type="checkbox" id="i_vol"> Volume</label></div>
     <div class="row"><label for="extraAtrPeriod">Second ATR period</label>
       <input type="number" id="extraAtrPeriod" min="1" step="1" value="1" required>
-      <small class="note">Both chart headers</small></div>
+      <small class="note">All chart headers</small></div>
+    <div id="rvPanel">
+      <div class="row"><label><input id="rvShow" type="checkbox"> Relative volume at time</label>
+        <select id="rvMode" aria-label="RVOL mode"><option value="bar">Regular</option><option value="sum">Cumulative</option></select></div>
+      <div class="row"><label for="rvPeriod">Sessions</label>
+        <select id="rvPeriod"><option>5</option><option>7</option><option>10</option><option>20</option><option value="custom">Custom</option></select>
+        <input id="rvCustom" type="number" min="1" step="1" value="5" required aria-label="Custom session count" hidden>
+        <span class="note">1× = average</span></div>
+      <div class="note" id="rvNote"></div>
+      <details><summary>Colour thresholds (×)</summary>
+        <div class="rvScale"><i></i><input id="rv0" type="number" step="any" value="0.5" aria-label="Below average starts at">
+          <i></i><input id="rv1" type="number" step="any" value="0.8" aria-label="Normal starts at">
+          <i></i><input id="rv2" type="number" step="any" value="1.2" aria-label="High above">
+          <i></i><input id="rv3" type="number" step="any" value="2" aria-label="Exceptional above"><i></i></div>
+        <div class="note">Very low · Below average · Normal · High · Exceptional</div>
+      </details>
+      <div id="rvError" role="status"></div>
+    </div>
     <div class="row"><label><input type="checkbox" id="i_fvg"> FVG last</label><input type="number" id="p_fvg" value="10">
       <label><input type="checkbox" id="i_fvgOpen"> only unfilled</label></div>
     <h3>Levels (high / low)</h3>
-    <div class="row"><label><input type="checkbox" id="l_d"> Prev day</label><label><input type="checkbox" id="l_w"> Prev week</label><label><input type="checkbox" id="l_m"> Prev month</label></div>
-    <div class="row"><label><input type="checkbox" id="l_3d"> Last 3 days</label><label><input type="checkbox" id="l_3w"> Last 3 weeks</label></div>
+    <div class="row"><label><input type="checkbox" id="l_d" checked> Prev day</label><label><input type="checkbox" id="l_w" checked> Prev week</label><label><input type="checkbox" id="l_m" checked> Prev month</label></div>
+    <div class="row"><label><input type="checkbox" id="l_3d" checked> Last 3 days</label><label><input type="checkbox" id="l_3w" checked> Last 3 weeks</label></div>
 
-    <h3>Sessions <label style="float:right"><input type="checkbox" id="s_on"> Shading</label></h3>
+    <h3>Sessions <label style="float:right"><input type="checkbox" id="s_on" checked> Shading</label></h3>
     <div class="row" id="sessionSwitches">
       <label><input type="checkbox" id="s_current"> Current H/L <i aria-hidden="true"></i></label>
       <label><input type="checkbox" id="s_previous"> Previous H/L <i class="previous" aria-hidden="true"></i></label>
@@ -460,7 +523,7 @@ h2{font-size:19px;letter-spacing:-.4px}
     </section>
 
     <section id="btPanel" class="hidden">
-      <p class="note">Strategies run on chart 1. Both charts show the resulting trades.</p>
+      <p class="note">Strategies run on chart 1. All charts show the resulting trades.</p>
       <div class="row"><select id="preset"></select><button id="runBt" class="on">Run backtest</button></div>
       <textarea id="code" spellcheck="false" placeholder="Paste your strategy here, then Run. Accepted: onBar(i) rules, a run(bars, ctx) function, or a whole Node backtester file that defines backtest(rows, options) like xauusd_tokyo_fvg.cjs. Or pick an example above."></textarea>
       <p class="note">onBar runs at each bar's close and may return {side:'buy'|'sell', sl, tp}. The trade opens at the next bar's open. One trade at a time. If SL and TP are both touched in one bar, SL is assumed.</p>
@@ -565,7 +628,9 @@ function parseCSV(text,group,stats) {
         !c[f.l]?.trim() || !c[f.c]?.trim() || high<Math.max(open,close) || low>Math.min(open,close)) {
       stats.invalid++; continue;
     }
-    const b={time,open,high,low,close,volume:+c[f.vol]||0};
+    const validVolume=c[f.vol]?.trim() && Number.isFinite(+c[f.vol]) && +c[f.vol]>=0;
+    const b={time,open,high,low,close,volume:validVolume?+c[f.vol]:0};
+    if(!validVolume) b.volumeMissing=true;
     if (f.real>=0) b.real_volume=+c[f.real]||0;
     if (f.sp>=0 && c[f.sp]?.trim() && Number.isFinite(+c[f.sp])) b.spread_points=+c[f.sp];
     out.push(b);
@@ -584,7 +649,7 @@ function resample(src, sec) {
   for (const b of src) {
     const t = bucket(b.time,sec);
     const last = out[out.length-1];
-    if (last && last.time === t) { last.high = Math.max(last.high, b.high); last.low = Math.min(last.low, b.low); last.close = b.close; last.volume += b.volume;
+    if (last && last.time === t) { last.high = Math.max(last.high, b.high); last.low = Math.min(last.low, b.low); last.close = b.close; last.volume += b.volume; if(b.volumeMissing) last.volumeMissing=true;
       if (b.real_volume!=null) last.real_volume=(last.real_volume||0)+b.real_volume;
       delete last.spread_points;
     }
@@ -596,10 +661,10 @@ function demoData() { // synthetic random walk, NOT real prices
   const out = []; let p = 2000, t = Date.UTC(2024,0,1)/1000;
   for (let i = 0; i < 6000; i++) {
     const d = new Date(t*1000).getUTCDay();
-    if (d === 6 || d === 0) { t += 3600; i--; continue; }
+    if (d === 6 || d === 0) { t += periods.M15; i--; continue; }
     const o = p, vol = 2 + Math.random()*4, c = o + (Math.random()-0.5)*vol*2 + Math.sin(i/300)*0.6;
     out.push({ time:t, open:o, high:Math.max(o,c)+Math.random()*vol, low:Math.min(o,c)-Math.random()*vol, close:c, volume:500+Math.random()*2000|0 });
-    p = c; t += 3600;
+    p = c; t += periods.M15;
   }
   return out;
 }
@@ -635,6 +700,61 @@ function formingAtr(bars, i, partial, period, closed) {
     return (sum+tr)/period;
   }
   return (closed[i-1]*(period-1)+tr)/period;
+}
+// RVOL uses broker timestamps (encoded as UTC throughout ChartLab).
+const rvColors = ['#6599eb','#8996ae','#34bc95','#f3aa4d','#fa6577'];
+const rvDefaults = [0.5,0.8,1.2,2];
+const rvWeekday = day => (day+4)%7 !== 0 && (day+4)%7 !== 6;
+const rvValid = b => !b.volumeMissing && Number.isFinite(b.volume) && b.volume>=0;
+function rvColor(value, cuts) {
+  return rvColors[value<cuts[0]?0:value<cuts[1]?1:value<=cuts[2]?2:value<=cuts[3]?3:4];
+}
+function rvHistory(rows, n, cumulative) {
+  // One bounded queue per clock slot. Record the mean BEFORE inserting today.
+  const slots=new Map(), mean=new Float64Array(rows.length);
+  const totals=cumulative ? new Float64Array(rows.length) : null;
+  let day, sum=0;
+  for(let i=0;i<rows.length;i++){
+    const b=rows[i], d=Math.floor(b.time/86400);
+    if(day!==d){day=d;sum=0;}
+    if(!rvWeekday(d) || !rvValid(b)) continue;
+    const slot=b.time-d*86400;
+    const value=cumulative ? (totals[i]=sum+=b.volume) : b.volume;
+    let q=slots.get(slot);
+    if(!q){q={values:[],pos:0,sum:0};slots.set(slot,q);}
+    if(q.values.length===n){
+      mean[i]=q.sum/n;
+      q.sum-=q.values[q.pos];
+    }
+    q.values[q.pos]=value;
+    q.pos=(q.pos+1)%n;
+    q.sum+=value;
+  }
+  return {mean,totals};
+}
+// For a forming H1 at 09:15, compare only 09:00–09:15 on earlier days.
+// Source bars after the replay clock are never included in the live numerator.
+function rvForming(src,sec,open,end,n,cumulative) {
+  const day=Math.floor(open/86400);
+  if(!rvWeekday(day)||end<=open) return null;
+  const start=cumulative?day*86400:open;
+  let total=0, matched=0, current;
+  for(let offset=0;end-offset>src[0].time;offset+=86400){
+    if(!rvWeekday(day-offset/86400)) continue;
+    let j=firstAtOrAfter(src,end-offset)-1;
+    if(j<0 || src[j].time+sec!==end-offset || !rvValid(src[j])){
+      if(!offset) return null;
+      continue;
+    }
+    let v=0;
+    for(;j>=0 && src[j].time>=start-offset;j--) if(rvValid(src[j])) v+=src[j].volume;
+    if(!offset) current=v;
+    else {
+      total+=v;
+      if(++matched===n) return total>0 ? {value:current/(total/n),mean:total/n,volume:current} : null;
+    }
+  }
+  return null;
 }
 const num = id => +$(id).value;
 const on = id => $(id).checked;
@@ -715,7 +835,7 @@ function sessionRanges() {
     sessionHistory.set(rows,state);
   }
   // On a seek, read backwards only until both occurrences are covered.
-  // Playback then shares a single incremental calculation across both charts.
+  // Playback then shares a single incremental calculation across all charts.
   function include(b, backwards) {
     const utc = serverToUTC(b.time);
     let complete = true;
@@ -774,9 +894,62 @@ try {
   $('extraAtrPeriod').value = localStorage.getItem(extraAtrKey) || '1';
   extraAtrPeriod();
 } catch {}
+const rvKey='chartlab-rvol-v1';
+const rvIds=['rvShow','rvMode','rvPeriod','rvCustom','rv0','rv1','rv2','rv3','i_vol'];
+function rvConfig() {
+  const n=Number($('rvPeriod').value==='custom'?$('rvCustom').value:$('rvPeriod').value);
+  return {n:Number.isSafeInteger(n)&&n>=1?n:5,cumulative:$('rvMode').value==='sum',
+    cuts:rvDefaults.map((_,i)=>num('rv'+i))};
+}
+function rvSync() {
+  if(!$('rvPeriod').value) $('rvPeriod').value='5';
+  if(!$('rvMode').value) $('rvMode').value='bar';
+  const custom=$('rvPeriod').value==='custom';
+  $('rvCustom').hidden=!custom;
+  if(!$('rvCustom').checkValidity()) $('rvCustom').value='5';
+  if(on('i_vol')) $('rvShow').checked=false;
+  const {cuts,cumulative}=rvConfig();
+  const valid=cuts.every((v,i)=>Number.isFinite(v)&&v>0&&(!i||v>cuts[i-1]));
+  if(!valid) rvDefaults.forEach((v,i)=>$('rv'+i).value=v);
+  $('rvNote').textContent=(cumulative?'From broker midnight to the same time.':'Same candle time on previous trading days.')+' Weekends and missing slots are skipped.';
+  return valid;
+}
+try {
+  const saved=JSON.parse(localStorage.getItem(rvKey)||'{}');
+  for(const id of rvIds) if(Object.hasOwn(saved,id)){
+    const el=$(id);
+    if(el.type==='checkbox') el.checked=saved[id]===true; else el.value=saved[id];
+  }
+} catch {}
+rvSync();
+for(const id of rvIds) {
+  const el=$(id);
+  if(el.type==='number') el.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();el.blur();}};
+  el.addEventListener('change',()=>{
+    if(id==='rvShow' && el.checked) $('i_vol').checked=false;
+    const invalidPeriod=id==='rvCustom'&&!el.checkValidity();
+    const valid=rvSync();
+    $('rvError').textContent=invalidPeriod?'Use a positive whole number. Reset to 5.':
+      valid?'':'Use increasing positive thresholds. Defaults restored.';
+    try {localStorage.setItem(rvKey,JSON.stringify(Object.fromEntries(rvIds.map(k=>[k,$(k).type==='checkbox'?on(k):$(k).value]))));}catch{}
+    if(id==='rvPeriod' && el.value==='custom') { $('rvCustom').focus(); $('rvCustom').select(); }
+    else if(el.tagName==='SELECT') el.blur();
+    // Raw volume already participates in the standard chart change listener.
+    if(id!=='i_vol' && bars.length){
+      for(const v of views()) v.setup(v.data,v.seconds,true);
+      updateReplayUI();
+    }
+  });
+}
 function createView(suffix) {
   const host = $('chart' + suffix), legendEl = $('legend' + suffix), statusEl = $('state' + suffix);
   legendEl.addEventListener('click', e => {
+    if(e.target.closest('.rvRead')){
+      switchTab('chartPanel');
+      $('rvPeriod').focus();
+      $('rvPanel').scrollIntoView({block:'nearest'});
+      return;
+    }
     if (!e.target.closest('.extraAtr')) return;
     switchTab('chartPanel');
     $('extraAtrPeriod').focus();
@@ -805,6 +978,19 @@ function createView(suffix) {
     if (on('i_bb')) { series.bbU = line('#787b86', 0, 1); series.bbM = line('#787b86', 0, 1); series.bbL = line('#787b86', 0, 1); }
     if (on('i_vol')) { series.vol = chart.addSeries(LW.HistogramSeries, { priceScaleId:'vol', priceFormat:{ type:'volume' }, lastValueVisible:false, priceLineVisible:false }); chart.priceScale('vol').applyOptions({ scaleMargins:{ top:0.82, bottom:0 } }); }
     let pane = 1;
+    if(on('rvShow') && tfSec<86400) {
+      series.rv=chart.addSeries(LW.HistogramSeries,{
+        priceFormat:{type:'custom',minMove:0.01,formatter:x=>x.toFixed(2)+'×'},
+        priceLineVisible:false,lastValueVisible:false,
+        autoscaleInfoProvider:original=>{
+          const info=original();
+          if(info?.priceRange) info.priceRange.maxValue=Math.max(1.25,info.priceRange.maxValue);
+          return info;
+        }
+      },pane++);
+      series.rv.priceScale().applyOptions({scaleMargins:{top:0.08,bottom:0.02}});
+      series.rv.createPriceLine({price:1,color:'#c0cfe4',lineStyle:2,lineWidth:1,axisLabelVisible:true});
+    }
     if (on('i_rsi')) { series.rsi = line('#7e57c2', pane++); series.rsi.createPriceLine({ price:70, color:'#555', lineStyle:2, axisLabelVisible:false }); series.rsi.createPriceLine({ price:30, color:'#555', lineStyle:2, axisLabelVisible:false }); }
     if (on('i_atr')) {
       series.atr = line('#ff7043', pane++);
@@ -830,6 +1016,10 @@ function createView(suffix) {
       if (!Number.isSafeInteger(n) || n<1) $(id).value=14;
       return num(id);
     };
+    if(tfSec<86400) {
+      const cfg=rvConfig();
+      ind.rv={...cfg,...rvHistory(bars,cfg.n,cfg.cumulative)};
+    }
     ind.nr=period('p_rsi'); ind.na=period('p_atr');
     ind.rsi=I.rsi(c,ind.nr,ind);
     ind.atr=I.atr(bars,ind.na);
@@ -858,8 +1048,17 @@ function createView(suffix) {
       const loss=(ind.loss[i-1]*weight+Math.max(-delta,0))/nr;
       rsi=loss===0?100:100-100/(1+gain/loss);
     }
-    return {rsi, atr:formingAtr(bars,i,b,na,ind.atr),
+    const end=replay.on?replay.time:historyEnd;
+    const rv=ind.rv && rvForming(base,baseSec,b.time,end,ind.rv.n,ind.rv.cumulative);
+    return {rv,rsi, atr:formingAtr(bars,i,b,na,ind.atr),
       extraAtr:formingAtr(bars,i,b,ind.extraPeriod,ind.extraAtr)};
+  }
+  function rvAt(i) {
+    if(cursor.partial && i===cursor.idx) return cursor.live.rv;
+    const {mean,totals}=ind.rv;
+    if(!mean[i]) return null;
+    const volume=totals?totals[i]:bars[i].volume;
+    return {volume,mean:mean[i],value:volume/mean[i]};
   }
   function indicatorAt(k,i) {
     if (cursor.partial && i===cursor.idx) return cursor.live[k]??null;
@@ -881,7 +1080,12 @@ function createView(suffix) {
     }
     paint(candle, tail.map(({time,open,high,low,close}) => ({time,open,high,low,close})));
     for (const [k, s] of Object.entries(series)) {
-      if (k === 'vol') {
+      if(k==='rv'){
+        paint(s,tail.map(({time},j)=>{
+          const r=rvAt(from+j);
+          return r ? {time,value:r.value,color:rvColor(r.value,ind.rv.cuts)} : {time};
+        }));
+      } else if (k === 'vol') {
         paint(s, tail.map(b => ({time:b.time, value:b.volume, color:b.close >= b.open ? 'rgba(38,166,154,.4)' : 'rgba(239,83,80,.4)'})));
       } else {
         // The indicator cache uses finalized OHLC. Never expose it on a live candle.
@@ -899,11 +1103,10 @@ function createView(suffix) {
   function hover(p) {
     if (linking || !bars.length || (p.time != null && !p.sourceEvent)) return;
     legend(p);
-    if (!dual) return;
-    const other = suffix ? first : second;
+    if (chartCount===1) return;
     const price = p.point ? candle.coordinateToPrice(p.point.y) : null;
     linking = true;
-    try { other.highlight(p.time,price); } finally { linking = false; }
+    try { for (const other of views()) if(other.highlight!==highlight) other.highlight(p.time,price); } finally { linking = false; }
   }
   function clearPointer() { chart?.clearCrosshairPosition(); legend(null); }
   function highlight(time,price) {
@@ -929,7 +1132,16 @@ function createView(suffix) {
     s+='<span class="metrics"><em class="rsi">RSI('+ind.nr+') <b>'+(rsi==null?'–':rsi.toFixed(2))+
        '</b></em><em class="atr">ATR('+ind.na+') <b>'+f(atr)+'</b></em>'+
        '<button class="extraAtr" title="Change second ATR period"><u>ATR('+ind.extraPeriod+')</u> <b>'+
-       f(indicatorAt('extraAtr',i))+'</b></button></span>';
+       f(indicatorAt('extraAtr',i))+'</b></button>';
+    if(ind.rv){
+      const r=rvAt(i), {n,cumulative,cuts}=ind.rv;
+      const label=(cumulative?'Cum. RVOL':'RVOL')+'('+n+')';
+      const desc=r ? count(r.volume)+' ÷ '+count(r.mean)+' average'+(cursor.partial && i===cursor.idx?' · same elapsed time':'')
+        : 'Needs '+n+' matching weekdays with a positive average volume';
+      s+='<button class="rvRead" title="'+desc+' · Click for settings"><u>'+label+'</u> <b style="color:'+
+        (r?rvColor(r.value,cuts):'#91a0b7')+'">'+(r?r.value.toFixed(2)+'×':'–')+'</b></button>';
+    }
+    s+='</span>';
     for (const k of ['ema1','ema2','sma']) if (ind[k]) s+=' <span>'+k.replace(/\d/,'').toUpperCase()+' <b>'+f(indicatorAt(k,i))+'</b></span>';
     statusEl.textContent = cursor.partial && i===cursor.idx ? 'Forming' : '';
     legendEl.innerHTML = s;
@@ -1391,10 +1603,11 @@ function processReplayBar(b) {
     if (buy === lim ? hitBelow : hitAbove) { p.entry = buy === lim ? Math.min(p.entry, op) : Math.max(p.entry, op); p.pending = null; p.time = b.time; registerFill(p,b.time,b); }
   } else { const x = exitCheck(p, b, sp); trackBar(p,b,x); if (x) { replay.trades.push(closeTrade(p, x.price, b.time, x.why, p.lots)); replay.pos = null; } }
 }
-const first = createView(''), second = createView('2');
-let dual = false, linking = false;
-const views = () => dual ? [first,second] : [first];
-const fastest = () => dual && second.seconds < first.seconds ? second : first;
+const first = createView(''), second = createView('2'), third = createView('3');
+const chartViews=[first,second,third], tfIds=['tf','tf2','tf3'];
+let chartCount=1, activeViews=[first], linking=false;
+const views=()=>activeViews;
+const fastest=()=>activeViews.reduce((a,b)=>a.seconds<=b.seconds?a:b);
 const curBar = () => fastest().current();
 function drawMarkers() { for (const v of views()) v.drawMarkers(); }
 
@@ -1725,7 +1938,7 @@ const periods = {M1:60,M2:120,M3:180,M4:240,M5:300,M6:360,M10:600,M12:720,M15:90
   H1:3600,H2:7200,H3:10800,H4:14400,H6:21600,H8:28800,H12:43200,D1:86400,W1:604800,MN1:2592000};
 const standardTF=[60,300,900,1800,3600,14400,86400];
 const tfName = s => Object.keys(periods).find(k=>periods[k]===s) || (s%60?s+'s':s/60+'m');
-let base=[],baseSec=60,historyEnd=0,requestId=0,selected=null,lastSettings=['0','3600'];
+let base=[],baseSec=60,historyEnd=0,requestId=0,selected=null,lastSettings=[periods.D1,periods.H4,periods.M15].map(String);
 let datasets=new Map(),curSymbol='',badFiles=[],indexQueue=Promise.resolve();
 function bucket(t,s) {
   if (s===periods.MN1) {const d=new Date(t*1000);return Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),1)/1000;}
@@ -1783,7 +1996,9 @@ async function indexFiles(list) {
   }
   for (const [k,v] of changed) datasets.set(k,v);
   const keys=[...datasets.keys()].sort((a,b)=>a.localeCompare(b));
-  const pick=datasets.has(selected?.key)?selected.key:keys.find(k=>k.startsWith('XAUUSD'))||keys[0];
+  const pick=datasets.has(selected?.key) ? selected.key :
+    keys.find(k=>k==='EURUSD.I') || keys.find(k=>k.startsWith('EURUSD')) ||
+    keys.find(k=>k.startsWith('XAUUSD')) || keys[0];
   $('ds').replaceChildren(...keys.map(k=>new Option(datasets.get(k).sym,k)));
   $('ds').value=pick;
   await openDataset(pick);
@@ -1872,47 +2087,53 @@ function showClock() {
   const stamp = replay.on ? 'Replay · '+fmtTime(replay.time)+'   /   ' : '';
   $('clock').textContent = stamp+'Step '+tfName(fastest().seconds)+'   ·   Source '+tfName(baseSec);
 }
-// Keep a separate split for each orientation, including the responsive stacked layout.
-function initDivider() {
-  const box = $('charts'), grip = $('divider');
-  const key = 'chartlab-split-';
-  const ratios = {side:50, stack:50};
-  for (const dir of Object.keys(ratios)) {
-    try {
-      const n = Number(localStorage.getItem(key+dir));
-      if (n >= 15 && n <= 85) ratios[dir] = n;
-    } catch {}
-  }
-  let dir, lower, span, drag;
-  const clamp = n => Math.max(lower,Math.min(100-lower,n));
+// The outer divider sizes chart 1 against the group, the inner one sizes charts 2 and 3.
+function initDivider(box, grip, left, right, inner) {
+  const ratios = new Map();
+  let dir, lower, upper, span, drag, key, initial;
+  const clamp = n => Math.max(lower,Math.min(upper,n));
+
   function display(n) {
     const pct = clamp(n);
-    $('pane1').style.flexGrow = String(pct);
-    $('pane2').style.flexGrow = String(100-pct);
+    left.style.flexGrow=String(pct);
+    right.style.flexGrow=String(100-pct);
     grip.setAttribute('aria-valuenow',Math.round(pct));
-    grip.setAttribute('aria-valuetext','Chart 1 '+Math.round(pct)+'%, Chart 2 '+(100-Math.round(pct))+'%');
+    grip.setAttribute('aria-valuetext',(inner?'Chart 2 ':'Chart 1 ')+Math.round(pct)+'%');
   }
   function save() {
-    try { localStorage.setItem(key+dir,ratios[dir]); } catch {}
+    try { localStorage.setItem(key,String(ratios.get(key))); } catch {}
   }
   function sync() {
-    const vertical = getComputedStyle(box).flexDirection === 'column';
-    const orientation = vertical ? 'stack' : 'side';
-    if (drag && orientation !== dir) finish();
-    dir = orientation;
+    if(!grip.offsetParent){finish();return;}
+    const vertical=getComputedStyle(box).flexDirection==='column';
+    const split=chartCount===3 && $('charts').classList.contains('focusLayout') && getComputedStyle($('charts')).flexDirection==='row';
+    const mode=split?'focus':vertical?'stack':'side';
+    const next='chartlab-split-'+(chartCount===3?(inner?'inner-':'outer-'):'')+mode;
+    if(drag && next!==key) finish();
+    key=next;
+    dir=vertical?'stack':'side';
+    initial=inner||chartCount===2?50:split?55:100/3;
+    if(!ratios.has(key)){
+      let n;
+      try{n=Number(localStorage.getItem(key));}catch{}
+      ratios.set(key,n>=15&&n<=85?n:initial);
+    }
     grip.setAttribute('aria-orientation', vertical ? 'horizontal' : 'vertical');
     span = Math.max(1, vertical ? box.clientHeight-grip.offsetHeight : box.clientWidth-grip.offsetWidth);
-    lower = Math.min(50, Math.max(15, Math.ceil(100*(vertical ? 140 : 205)/span)));
-    grip.setAttribute('aria-valuemin',lower);
-    grip.setAttribute('aria-valuemax',100-lower);
-    display(ratios[dir]);
+    const combined=!inner && chartCount===3 && !split;
+    const min=Math.min(combined?100/3:50,Math.max(15,100*(vertical?155:220)/span));
+    lower=min;
+    upper=combined?Math.max(min,100-2*min):100-min;
+    grip.setAttribute('aria-valuemin',Math.round(lower));
+    grip.setAttribute('aria-valuemax',Math.round(upper));
+    display(ratios.get(key));
   }
-  function adjust(n) { ratios[dir]=clamp(n); display(ratios[dir]); }
+  function adjust(n) { ratios.set(key,clamp(n)); display(n); }
   function finish() {
     if (!drag) return;
     const id=drag.id;
     drag=null;
-    box.classList.remove('resizing');
+    $('charts').classList.remove('resizing');
     if (grip.hasPointerCapture(id)) grip.releasePointerCapture(id);
     save();
   }
@@ -1924,7 +2145,7 @@ function initDivider() {
     const r=grip.getBoundingClientRect();
     drag={id:e.pointerId,offset:dir==='stack'?e.clientY-r.top:e.clientX-r.left};
     grip.setPointerCapture(e.pointerId);
-    box.classList.add('resizing');
+    $('charts').classList.add('resizing');
   });
   grip.addEventListener('pointermove',e=>{
     if (e.pointerId!==drag?.id) return;
@@ -1936,37 +2157,54 @@ function initDivider() {
     grip.addEventListener(type,e=>{if (e.pointerId===drag?.id) finish();});
   }
   window.addEventListener('blur',finish);
-  grip.addEventListener('dblclick',()=>{adjust(50);save();});
+  grip.addEventListener('dblclick',()=>{adjust(initial);save();});
   grip.addEventListener('keydown',e=>{
     const delta=dir==='stack'?{ArrowUp:-1,ArrowDown:1}:{ArrowLeft:-1,ArrowRight:1};
     e.stopPropagation();
     if (!(e.key in delta) && !['Home','End','Enter'].includes(e.key)) return;
     e.preventDefault();
-    adjust(e.key==='Home'?lower:e.key==='End'?100-lower:e.key==='Enter'?50:
-      clamp(ratios[dir])+delta[e.key]*(e.shiftKey?10:2));
+    adjust(e.key==='Home'?lower:e.key==='End'?upper:e.key==='Enter'?initial:
+      clamp(ratios.get(key))+delta[e.key]*(e.shiftKey?10:2));
     save();
   });
 
   new ResizeObserver(sync).observe(box);
-  new MutationObserver(sync).observe(box,{attributes:true,attributeFilter:['class']});
+  new MutationObserver(sync).observe($('charts'),{attributes:true,attributeFilter:['class']});
   window.addEventListener('resize',sync);
   sync();
 }
-initDivider();
+initDivider($('charts'),$('divider'),$('pane1'),$('companions'),false);
+initDivider($('companions'),$('divider2'),$('pane2'),$('pane3'),true);
 
 function dockTransport() {
  if ($('transport').parentNode!==$('info')) $('msg').before($('transport'));
 }
-function setMode(two) {
-  dual = two; dockTransport();
-  $('dual').classList.toggle('on',dual);
-  $('dual').setAttribute('aria-pressed',String(dual));
-  $('layout').classList.toggle('hidden',!dual);
-  $('charts').classList.toggle('dual',dual);
-  if (!two) second.dispose();
+const layouts={2:'side',3:'side'};
+function applyLayout(){
+  const layout=$('layout');
+  if(!layout.value || (chartCount!==3 && layout.value==='focus')) layout.value='side';
+  if(chartCount>1) layouts[chartCount]=layout.value;
+  $('charts').classList.toggle('stack',layout.value==='stack');
+  $('charts').classList.toggle('focusLayout',chartCount===3 && layout.value==='focus');
+}
+function setMode(n) {
+  for(const view of activeViews.slice(n)) view.dispose();
+  chartCount=n;
+  activeViews=chartViews.slice(0,n);
+  dockTransport();
+  for(const [id,count] of [['dual',2],['triple',3]]){
+    $(id).classList.toggle('on',count===n);
+    $(id).setAttribute('aria-pressed',String(count===n));
+  }
+  $('focusOption').hidden=n!==3;
+  $('layout').classList.toggle('hidden',n===1);
+  $('layout').value=layouts[n]||'side';
+  $('charts').classList.toggle('dual',n>1);
+  $('charts').classList.toggle('triple',n===3);
+  applyLayout();
 }
 function resetButtons() {
-  $('tf').value=lastSettings[0]; $('tf2').value=lastSettings[1];
+  tfIds.forEach((id,i)=>$(id).value=lastSettings[i]);
   if (selected) {
     if (selected.demo && !$('ds').querySelector('[data-demo]')) {
       const opt=new Option('Demo data','__demo__'); opt.dataset.demo='1'; opt.disabled=true; $('ds').add(opt);
@@ -1993,7 +2231,7 @@ function historySummary() {
   }
   for (const v of views()) {
     const partial=barEnd(v.data.at(-1).time,v.seconds)>historyEnd;
-    line(box,'div','Chart '+(v===first?'1':'2')+' · '+tfName(v.seconds)+' · '+count(v.data.length)+' bars · '+coverage(v.data)+(partial?' · last bar incomplete':''),'overview');
+    line(box,'div','Chart '+(chartViews.indexOf(v)+1)+' · '+tfName(v.seconds)+' · '+count(v.data.length)+' bars · '+coverage(v.data)+(partial?' · last bar incomplete':''),'overview');
   }
   line(box,'h3','Source files');
   const dailyNotes=new Set();
@@ -2015,15 +2253,15 @@ function historySummary() {
     for (const reason of badFiles) line(f,'div',reason,'fileRow');
   }
   line(box,'p','Times use the broker clock. Charts share the smaller timeframe during replay. Larger candles build from the available smaller bars. Select D1 alone for the full daily history.');
-  line(box,'p','Volume uses tick volume. Hover over the price readout for recorded spread and volume when available. Simulated trades use your spread under Costs.');
+  line(box,'p','RVOL uses matching intraday broker times and tick volume when available. Hover over the price readout for recorded spread and volume when available. Simulated trades use your spread under Costs.');
 }
 $('historyBtn').onclick=()=>{ historySummary(); $('historyDialog').showModal(); };
 $('dismissHistory').onclick=()=>$('historyDialog').close();
 $('historyDialog').addEventListener('keydown',e=>e.stopPropagation());
 
-function configureMenus(pool,seconds,primary,secondary) {
+function configureMenus(pool,seconds,frames) {
   const available=t=>pool.some(x=>canBuild(x.sec,t) && (x.bars?.length!==0 || t>=86400 && x.daily?.length));
-  for (const id of ['tf','tf2']) {
+  for (const id of tfIds) {
     const sel=$(id);
     sel.replaceChildren(...seconds.map(s=>{
       const opt=new Option(tfName(s),String(s));
@@ -2032,11 +2270,11 @@ function configureMenus(pool,seconds,primary,secondary) {
       return opt;
     }));
   }
-  lastSettings=[String(primary),String(secondary)];resetButtons();
+  lastSettings=frames.map(String);resetButtons();
 }
-async function configure(d=selected,two=dual,autoPair=false) {
+async function configure(d=selected,n=chartCount,autoPair=false) {
   const ticket=++requestId;
-  if (!d) {setMode(two);return;}
+  if (!d) {setMode(n);return;}
   stopPlay();
   try {
     const keep=replay.on && d.sym===replay.sym && !!d.demo===!!selected?.demo;
@@ -2051,12 +2289,13 @@ async function configure(d=selected,two=dual,autoPair=false) {
     const available=t=>pool.some(x=>canBuild(x.sec,t) && (x.bars?.length!==0 || t>=86400 && x.daily?.length));
     const seconds=[...new Set([...standardTF,...pool.map(x=>x.sec)])].sort((a,b)=>a-b);
     const preferred=pool.find(x=>x.sec===3600 && available(x.sec)) || pool.find(x=>available(x.sec));
-    let primary=num('tf'), secondary=num('tf2');
-    if (!available(primary) || (!restoring && selected?.demo && !d.demo)) primary=preferred?.sec||86400;
-    let chosen;
+    const frames=tfIds.map(num);
+    let primary=frames[0];
+    if (!available(primary)) primary=preferred?.sec||86400;
+    let chosen, targets;
     const candidates=()=>{
-      const smallest=two?Math.min(primary,secondary):primary;
-      const choices=pool.filter(x=>canBuild(x.sec,primary)&&(!two||canBuild(x.sec,secondary))).reverse();
+      const smallest=Math.min(...targets);
+      const choices=pool.filter(x=>targets.every(t=>canBuild(x.sec,t))).reverse();
       // H1 can include recent hours beyond the last closed H4 candle.
       if (smallest===86400 && !choices.some(x=>x.sec===86400)) {
         const hour=choices.find(x=>x.sec===3600);
@@ -2070,15 +2309,21 @@ async function configure(d=selected,two=dual,autoPair=false) {
       return [...new Set(choices)];
     };
     for (let attempt=0;attempt<2 && !chosen;attempt++) {
-      const choices=seconds.filter(s=>available(s)&&s!==primary);
-      if (!available(secondary) || ((autoPair || d!==selected || attempt) && primary===secondary)) {
-        secondary=choices.find(s=>s>=Math.min(3600,primary*4)&&s>primary) ||
-          choices.find(s=>s>primary) || choices.at(-1) || primary;
+      frames[0]=primary;
+      for(let i=1;i<frames.length;i++){
+        const used=frames.slice(0,i);
+        const distinct=!restoring && (d!==selected || attempt || (autoPair && i>=chartCount));
+        if(available(frames[i]) && !(distinct && used.includes(frames[i]))) continue;
+        const choices=seconds.filter(s=>available(s)&&!used.includes(s));
+        const prev=frames[i-1];
+        frames[i]=choices.find(s=>s>prev && s>=Math.min(3600,prev*4)) ||
+          choices.find(s=>s>prev) || choices.at(-1) || primary;
       }
+      targets=frames.slice(0,n);
       for (const x of candidates()) {
         await load(x);
         if (ticket!==requestId) return;
-        const dailyOnly=primary===86400 && (!two||secondary===86400);
+        const dailyOnly=targets.every(t=>t===86400);
         if (!x.bars.length && !(dailyOnly&&x.daily?.length)) continue;
         if (keep) {
           const start=dailyOnly && x.daily?.length ? barEnd(x.daily[0].time,86400) : barEnd(x.bars[0].time,x.sec);
@@ -2088,11 +2333,11 @@ async function configure(d=selected,two=dual,autoPair=false) {
         chosen=x;break;
       }
       if (!chosen && !keep && !available(primary)) primary=pool.find(x=>available(x.sec))?.sec||86400;
-      else if (!chosen && !keep && two && !available(secondary)) secondary=0;
+      else if (!chosen && !keep && targets.some(t=>!available(t))) continue;
       else break;
     }
     if (!chosen) throw Error(keep?'No matching history at this replay time. Exit replay or select another timeframe.':'Load finer data for these timeframes.');
-    const requested=[...new Set(two?[primary,secondary]:[primary])];
+    const requested=[...new Set(targets)];
     for (const x of pool) if (requested.includes(x.sec) && x!==chosen) await load(x);
     if (ticket!==requestId) return;
     let timeline=chosen.bars, interval=chosen.sec;
@@ -2128,8 +2373,9 @@ async function configure(d=selected,two=dual,autoPair=false) {
       }
       return result;
     }
-    const left=aggregate(primary), right=two?(secondary===primary?left:aggregate(secondary)):[];
-    if (!left.length || two&&!right.length) throw Error('No price bars in that range.');
+    const seriesByTF=new Map(requested.map(t=>[t,aggregate(t)]));
+    const left=seriesByTF.get(primary);
+    if(targets.some(t=>!seriesByTF.get(t).length)) throw Error('No price bars in that range.');
     const changedSymbol=!selected || selected.key!==d.key || d.demo;
     if (changedSymbol && !keep) {
       pauseBook(); replay.on=replay.picking=false; replay.pos=null; replay.trades=[];
@@ -2149,10 +2395,12 @@ async function configure(d=selected,two=dual,autoPair=false) {
       drawings=loadDrawings(); applyProfile(curSymbol);
     }
     DIG=d.demo?2:decimalsOf(base)||2;
-    configureMenus(pool,seconds,primary,secondary);
-    setMode(two);
-    if (changePrimary || !first.data.length) first.setup(bars,tfSec);
-    if (two && (newBase || second.data!==right || second.seconds!==secondary)) second.setup(right,secondary);
+    configureMenus(pool,seconds,frames);
+    setMode(n);
+    views().forEach((view,i)=>{
+      const interval=targets[i], data=seriesByTF.get(interval);
+      if(newBase || view.data!==data || view.seconds!==interval) view.setup(data,interval);
+    });
     if (keep) ensureSymbolData();
     for (const v of views()) v.clearPointer();
     updateReplayUI(); showClock();
@@ -2227,10 +2475,11 @@ for (const k in PROF_IDS) $(PROF_IDS[k]).addEventListener('change', () => {
 $('ds').onchange = () => openDataset($('ds').value);
 $('demoBtn').onclick = () => {
   if (replay.on) exitReplay();
-  configure({sym:'DEMO',demo:true,sec:3600,bars:demoData()});
+  configure({sym:'DEMO',demo:true,sec:periods.M15,bars:demoData()});
 };
-$('tf2').value='3600';
-$('dual').onclick=()=>configure(selected,!dual,true);
+resetButtons();
+$('dual').onclick=()=>configure(selected,chartCount===2?1:2,true);
+$('triple').onclick=()=>configure(selected,chartCount===3?1:3,true);
 $('extraAtrPeriod').onchange = () => {
   const period = extraAtrPeriod();
   try { localStorage.setItem(extraAtrKey,String(period)); } catch {}
@@ -2239,8 +2488,8 @@ $('extraAtrPeriod').onchange = () => {
 $('extraAtrPeriod').onkeydown = e => {
   if (e.key === 'Enter') { e.preventDefault(); e.currentTarget.blur(); }
 };
-$('layout').onchange=()=> { $('charts').classList.toggle('stack',$('layout').value==='stack'); $('layout').blur(); };
-for (const id of ['tf','tf2']) $(id).onchange=()=>{ $(id).blur(); configure(); };
+$('layout').onchange=()=> { applyLayout(); $('layout').blur(); checkpoint(); };
+for (const id of tfIds) $(id).onchange=()=>{ $(id).blur(); configure(); };
 document.querySelectorAll('aside input[id^=i_], aside input[id^=p_], aside input[id^=l_], aside input[id^=s_], aside select[id^=s_]').forEach(el => el.onchange = () => {
   if (bars.length) {
     if (el.id === 's_current' || el.id === 's_previous') {
@@ -2267,7 +2516,8 @@ function applySettings(obj){
  for(const k of settingIds) if(Object.hasOwn(obj,k)){
    const el=$(k); if(el.type==='checkbox') el.checked=!!obj[k]; else el.value=obj[k];
  }
- $('charts').classList.toggle('stack',$('layout').value==='stack');
+ rvSync();
+ applyLayout();
 }
 function storageStatus(){
  for(const el of document.querySelectorAll('.saveState')){
@@ -2342,7 +2592,7 @@ function capture(id,stage){
   if(cv)cv.width=cv.height=0;
  }
 }
-const freshBook=type=>({id:uid(),type,sym:curSymbol,demo:!!selected.demo,updated:Date.now(),trades:[],tf:tfSec,tf2:dual?second.seconds:0,settings:settings()});
+const freshBook=type=>({id:uid(),type,sym:curSymbol,demo:!!selected.demo,updated:Date.now(),trades:[],tf:tfSec,tf2:chartCount>=2?second.seconds:0,tf3:chartCount===3?third.seconds:0,settings:settings()});
 function beginBook(){
  clearTimeout(saveTimer);
  const b=activeBook=freshBook('Replay');
@@ -2354,7 +2604,7 @@ function checkpoint(immediate=false){
  const b=activeBook;
  if(!b||!replay.on||restoring)return;
  b.time=replay.time;b.pos=replay.pos;b.trades=replay.trades;
- b.tf=first.seconds; b.tf2=dual?second.seconds:0;b.settings=settings();
+ b.tf=first.seconds; b.tf2=chartCount>=2?second.seconds:0;b.tf3=chartCount===3?third.seconds:0;b.settings=settings();
  b.last=curBar()?.close;b.updated=Date.now();
  if(immediate){clearTimeout(saveTimer);saveTimer=0;putJ('books',b.id,b)}
  else if(!saveTimer) saveTimer=setTimeout(()=>{saveTimer=0;putJ('books',b.id,b)},540);
@@ -2395,18 +2645,21 @@ async function resumeBook(){
  if(!b||b.type!=='Replay')return;
  const note=s=>$('resumeNote').textContent=s;
  if(b===activeBook){switchTab('replayPanel');return}
- const d=b.demo?{sym:'DEMO',demo:true,sec:3600,bars:await asset(b.id+'_demo')}:datasets.get(b.sym.toUpperCase());
+ const d=b.demo?{sym:'DEMO',demo:true,bars:await asset(b.id+'_demo')}:datasets.get(b.sym.toUpperCase());
  if(!d||b.demo&&!d.bars?.length){
    note('Load the original '+b.sym+' CSV files or folder, then press Resume replay again.');return;
  }
+ // Older demo replays store hourly candles. Use the actual saved interval.
+ if(b.demo) d.sec=intervalOf(d.bars);
  stopPlay();if(replay.on)exitReplay();
  restoring=true;
  try{
   const old=settings();
   const options=(id,v)=>{if(![...$(id).options].some(o=>+o.value===v))$(id).add(new Option(tfName(v),v));$(id).value=String(v)};
   options('tf',b.tf);if(b.tf2)options('tf2',b.tf2);
-  await configure(d,!!b.tf2);
-  if(selected!==d||first.seconds!==b.tf||(b.tf2&&second.seconds!==b.tf2)||historyEnd<b.time||base[0]?.time>=b.time){
+  if(b.tf3)options('tf3',b.tf3);
+  await configure(d,b.tf3?3:b.tf2?2:1);
+  if(selected!==d||first.seconds!==b.tf||(b.tf2&&second.seconds!==b.tf2)||(b.tf3&&third.seconds!==b.tf3)||historyEnd<b.time||base[0]?.time>=b.time){
    note('The saved date or timeframe is outside this history. Load the original data.');return;
   }
   replay.on=true;replay.sym=b.sym;replay.time=b.time;replay.picking=false;
@@ -2633,7 +2886,7 @@ const groups={
  'Hour':t=>when(t).slice(11,13)+':00','Direction':t=>t.side==='buy'?'Buy':'Sell',
  'H4 bias':t=>align(t,'h4'),'H1 bias':t=>align(t,'h1'),'Price vs SMA 89':t=>t.context.location,
  'M15 RSI':t=>{const x=t.context.rsi;return x==null?'Unknown':x<30?'< 30':x<50?'30 – 49':x<70?'50 – 69':'70+'},
- 'Relative volume':t=>{const x=t.context.vol;return x==null?'Unknown':x<1?'< 1×':x<1.5?'1 – <1.5×':'≥ 1.5×'},
+ 'M5 relative volume (14)':t=>{const x=t.context.vol;return x==null?'Unknown':x<1?'< 1×':x<1.5?'1 – <1.5×':'≥ 1.5×'},
  'Nearest level':t=>t.context.level,'Timeframe':t=>t.context.tf,'Exit reason':t=>t.why
 };
 /* Sidebar, journal collections and local exports */
@@ -2680,7 +2933,7 @@ function renderSide(){
  options($('pickBook'),scopes(),scopeKey);
  $('bookSummary').innerHTML=pairs([['Trades',list.length],['Win rate',m.win],['Total R',colorR(m.net)],['Avg R',colorR(m.avg)]])+
  (list.length>m.n?'<p class="note">'+(list.length-m.n)+' excluded from R metrics · missing risk or awaiting review.</p>':'')+
- (b?'<p class="note">'+safe((b.name||b.type)+' · '+tfName(b.tf)+(b.tf2?' / '+tfName(b.tf2):'')+' · '+fmtTime(b.time)+(b.pos?' · '+(b.pos.draft?'draft ':b.pos.pending?'pending ':'open ')+b.pos.side:''))+'</p>':'');
+ (b?'<p class="note">'+safe((b.name||b.type)+' · '+tfName(b.tf)+(b.tf2?' / '+tfName(b.tf2):'')+(b.tf3?' / '+tfName(b.tf3):'')+' · '+fmtTime(b.time)+(b.pos?' · '+(b.pos.draft?'draft ':b.pos.pending?'pending ':'open ')+b.pos.side:''))+'</p>':'');
  $('bookActions').classList.toggle('hidden',b?.type!=='Replay');
  $('resume').textContent=b===activeBook?'Return to replay':'Resume replay';
  $('latest').innerHTML='<div class="sectionTitle"><h3>Latest trades</h3></div>'+(list.length?list.slice(-6).reverse().map(t=>
@@ -2801,7 +3054,7 @@ function chartCurve(m){
 function overview(list,m){
  const kpis=[['Total R',colorR(m.net)],['Win rate',m.win],['Expectancy',colorR(m.avg)],['Max drawdown',fixed(m.dd)+'R'],['Profit factor',m.pf],['Loss streak',m.worst]];
  const select='<select id="breakdown" aria-label="Group trades by">'+Object.keys(groups).map(k=>'<option'+(k===breakKey?' selected':'')+'>'+k+'</option>').join('')+'</select>';
- const tests=[['All trades',()=>true],['H4 aligned',t=>align(t,'h4')==='Aligned'],['H4 against',t=>align(t,'h4')==='Against'],['H1 + H4 aligned',t=>align(t,'h4')==='Aligned'&&align(t,'h1')==='Aligned'],['Volume ≥ 1.5×',t=>t.context.vol>=1.5],['Volume < 1.5×',t=>t.context.vol!=null&&t.context.vol<1.5],['London',t=>t.context.session.includes('London')],['New York',t=>t.context.session.includes('New York')]];
+ const tests=[['All trades',()=>true],['H4 aligned',t=>align(t,'h4')==='Aligned'],['H4 against',t=>align(t,'h4')==='Against'],['H1 + H4 aligned',t=>align(t,'h4')==='Aligned'&&align(t,'h1')==='Aligned'],['M5 RVOL (14) ≥ 1.5×',t=>t.context.vol>=1.5],['Volume < 1.5×',t=>t.context.vol!=null&&t.context.vol<1.5],['London',t=>t.context.session.includes('London')],['New York',t=>t.context.session.includes('New York')]];
  return '<div class="kpis">'+kpis.map(([k,v])=>'<div class="kpi"><small>'+k+'</small><strong>'+v+'</strong></div>').join('')+'</div><div class="blocks">'+
  block('Equity & drawdown · R',chartCurve(m)+'<div class="note" id="curveInfo">Move over the chart to inspect individual trades.</div>','<span id="axisLabel">By close</span>')+
  block('Performance by group','<div id="groupRows" style="max-height:300px;overflow:auto">'+breakdown(list)+'</div>',select)+'</div>'+
@@ -2906,7 +3159,9 @@ function initJournal(){
  journalReady.then(()=>{if(!activeBook)scopeKey=allBooks()[0]?.id||'manual';renderSide()});
 }
 
-first.setup([],60);
+setMode(3);
+switchTab('chartPanel');
+first.setup([],num('tf'));
 overlayFrame();
 
 $('pickStart').onclick = () => { if (!bars.length) return msg('Load data first.'); stopPlay(); setTool(null); replay.picking = true; $('pickStart').classList.add('on'); msg('Click a candle to start from.'); };
