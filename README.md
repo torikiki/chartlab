@@ -13,13 +13,15 @@ Replay historical candles, practise trades on up to three synchronised charts an
 
 ## Compare timeframes
 
+ChartLab opens with **D1, H4 and M15** side by side and the **Chart** sidebar visible. On first load, EURUSD.i takes priority when available. Session shading and all five previous high/low levels start enabled. If your history is too coarse for M15, ChartLab uses an available timeframe.
+
 Choose **2 charts** or **3 charts** in the toolbar. Click the active button again for a single chart. Each chart has its own timeframe selector. All charts share the symbol, replay clock, crosshair and trades. The shortest visible timeframe controls replay steps. Scripted strategies run on Chart 1.
 
 With three charts, **Main + two** puts Chart 1 on the left and stacks the others on the right. You can also choose **Side by side** or **Stacked**. Drag a divider to resize the charts or double-click to reset it. Narrow windows stack the charts automatically. Saved replays remember the timeframes and layout.
 
 ## Relative volume at time
 
-Click **RVOL** beside ATR or open **Chart → Relative volume at time**. The intraday histogram defaults to five sessions. Choose 5, 7, 10, 20 or a custom number of sessions and adjust the colour thresholds. The dashed line marks 1×, the historical average. A reading of 1.80× means 80% more volume than usual.
+Click **RVOL** beside ATR or open **Chart → Relative volume at time**. The intraday header shows RVOL over five sessions by default. Tick **Relative volume at time** to show the histogram. Choose 5, 7, 10, 20 or a custom number of sessions and adjust the colour thresholds. The dashed line marks 1×, the historical average. A reading of 1.80× means 80% more volume than usual.
 
 - **Regular** compares each candle with earlier candles at the same broker time.
 - **Cumulative** compares volume since broker midnight through the same time of day.
