@@ -203,3 +203,33 @@ test('third chart can drive replay and stops doing so when hidden', () => {
   model.setMode(1);
   assert.equal(model.fastest().seconds, 3600);
 });
+
+test('startup selects side-by-side D1, H4 and M15 with the Chart sidebar', () => {
+  const elements = {};
+  const model = runInNewContext([
+    section('const periods =', 'async function inspectFile('),
+    section('const first = createView(', 'function drawMarkers()'),
+    section('const layouts=', 'const canBuild='),
+    'resetButtons();',
+    section('setMode(3);', 'overlayFrame();'),
+    '({chartCount, lastSettings, intervalOf})'
+  ].join('\n'), {
+    createView: () => ({setup() {}}),
+    $: id => elements[id] ??= {classList: {toggle() {}}, setAttribute() {}},
+    num: id => +elements[id].value,
+    dockTransport() {},
+    switchTab: panel => assert.equal(panel, 'chartPanel')
+  });
+  assert.equal(model.chartCount, 3);
+  assert.equal(elements.layout.value, 'side');
+  assert.deepEqual(['tf', 'tf2', 'tf3'].map(id => +elements[id].value), [86400, 14400, 900]);
+  assert.equal(model.intervalOf(demoData()), 900);
+  assert.equal(model.intervalOf([{time: 0}, {time: 3600}]), 3600);
+});
+
+test('default overlays include the five levels and session shading', () => {
+  const defaults = [...html.matchAll(/<input\b[^>]*\bchecked\b[^>]*>/g)]
+    .map(([tag]) => tag.match(/id="([^"]+)"/)?.[1]);
+  for (const id of ['l_d','l_w','l_m','l_3d','l_3w','s_on']) assert.ok(defaults.includes(id), id);
+  for (const id of ['s_current','s_previous','rvShow','i_vol']) assert.ok(!defaults.includes(id), id);
+});
