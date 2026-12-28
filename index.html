@@ -448,7 +448,7 @@ h2{font-size:19px;letter-spacing:-.4px}
       <input type="number" id="extraAtrPeriod" min="1" step="1" value="1" required>
       <small class="note">All chart headers</small></div>
     <div id="rvPanel">
-      <div class="row"><label><input id="rvShow" type="checkbox" checked> Relative volume at time</label>
+      <div class="row"><label><input id="rvShow" type="checkbox"> Relative volume at time</label>
         <select id="rvMode" aria-label="RVOL mode"><option value="bar">Regular</option><option value="sum">Cumulative</option></select></div>
       <div class="row"><label for="rvPeriod">Sessions</label>
         <select id="rvPeriod"><option>5</option><option>7</option><option>10</option><option>20</option><option value="custom">Custom</option></select>
@@ -467,10 +467,10 @@ h2{font-size:19px;letter-spacing:-.4px}
     <div class="row"><label><input type="checkbox" id="i_fvg"> FVG last</label><input type="number" id="p_fvg" value="10">
       <label><input type="checkbox" id="i_fvgOpen"> only unfilled</label></div>
     <h3>Levels (high / low)</h3>
-    <div class="row"><label><input type="checkbox" id="l_d"> Prev day</label><label><input type="checkbox" id="l_w"> Prev week</label><label><input type="checkbox" id="l_m"> Prev month</label></div>
-    <div class="row"><label><input type="checkbox" id="l_3d"> Last 3 days</label><label><input type="checkbox" id="l_3w"> Last 3 weeks</label></div>
+    <div class="row"><label><input type="checkbox" id="l_d" checked> Prev day</label><label><input type="checkbox" id="l_w" checked> Prev week</label><label><input type="checkbox" id="l_m" checked> Prev month</label></div>
+    <div class="row"><label><input type="checkbox" id="l_3d" checked> Last 3 days</label><label><input type="checkbox" id="l_3w" checked> Last 3 weeks</label></div>
 
-    <h3>Sessions <label style="float:right"><input type="checkbox" id="s_on"> Shading</label></h3>
+    <h3>Sessions <label style="float:right"><input type="checkbox" id="s_on" checked> Shading</label></h3>
     <div class="row" id="sessionSwitches">
       <label><input type="checkbox" id="s_current"> Current H/L <i aria-hidden="true"></i></label>
       <label><input type="checkbox" id="s_previous"> Previous H/L <i class="previous" aria-hidden="true"></i></label>
@@ -661,10 +661,10 @@ function demoData() { // synthetic random walk, NOT real prices
   const out = []; let p = 2000, t = Date.UTC(2024,0,1)/1000;
   for (let i = 0; i < 6000; i++) {
     const d = new Date(t*1000).getUTCDay();
-    if (d === 6 || d === 0) { t += 3600; i--; continue; }
+    if (d === 6 || d === 0) { t += periods.M15; i--; continue; }
     const o = p, vol = 2 + Math.random()*4, c = o + (Math.random()-0.5)*vol*2 + Math.sin(i/300)*0.6;
     out.push({ time:t, open:o, high:Math.max(o,c)+Math.random()*vol, low:Math.min(o,c)-Math.random()*vol, close:c, volume:500+Math.random()*2000|0 });
-    p = c; t += 3600;
+    p = c; t += periods.M15;
   }
   return out;
 }
@@ -1938,7 +1938,7 @@ const periods = {M1:60,M2:120,M3:180,M4:240,M5:300,M6:360,M10:600,M12:720,M15:90
   H1:3600,H2:7200,H3:10800,H4:14400,H6:21600,H8:28800,H12:43200,D1:86400,W1:604800,MN1:2592000};
 const standardTF=[60,300,900,1800,3600,14400,86400];
 const tfName = s => Object.keys(periods).find(k=>periods[k]===s) || (s%60?s+'s':s/60+'m');
-let base=[],baseSec=60,historyEnd=0,requestId=0,selected=null,lastSettings=['0','3600','14400'];
+let base=[],baseSec=60,historyEnd=0,requestId=0,selected=null,lastSettings=[periods.D1,periods.H4,periods.M15].map(String);
 let datasets=new Map(),curSymbol='',badFiles=[],indexQueue=Promise.resolve();
 function bucket(t,s) {
   if (s===periods.MN1) {const d=new Date(t*1000);return Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),1)/1000;}
@@ -1996,7 +1996,9 @@ async function indexFiles(list) {
   }
   for (const [k,v] of changed) datasets.set(k,v);
   const keys=[...datasets.keys()].sort((a,b)=>a.localeCompare(b));
-  const pick=datasets.has(selected?.key)?selected.key:keys.find(k=>k.startsWith('XAUUSD'))||keys[0];
+  const pick=datasets.has(selected?.key) ? selected.key :
+    keys.find(k=>k==='EURUSD.I') || keys.find(k=>k.startsWith('EURUSD')) ||
+    keys.find(k=>k.startsWith('XAUUSD')) || keys[0];
   $('ds').replaceChildren(...keys.map(k=>new Option(datasets.get(k).sym,k)));
   $('ds').value=pick;
   await openDataset(pick);
@@ -2177,7 +2179,7 @@ initDivider($('companions'),$('divider2'),$('pane2'),$('pane3'),true);
 function dockTransport() {
  if ($('transport').parentNode!==$('info')) $('msg').before($('transport'));
 }
-const layouts={2:'side',3:'focus'};
+const layouts={2:'side',3:'side'};
 function applyLayout(){
   const layout=$('layout');
   if(!layout.value || (chartCount!==3 && layout.value==='focus')) layout.value='side';
@@ -2289,7 +2291,7 @@ async function configure(d=selected,n=chartCount,autoPair=false) {
     const preferred=pool.find(x=>x.sec===3600 && available(x.sec)) || pool.find(x=>available(x.sec));
     const frames=tfIds.map(num);
     let primary=frames[0];
-    if (!available(primary) || (!restoring && selected?.demo && !d.demo)) primary=preferred?.sec||86400;
+    if (!available(primary)) primary=preferred?.sec||86400;
     let chosen, targets;
     const candidates=()=>{
       const smallest=Math.min(...targets);
@@ -2473,10 +2475,9 @@ for (const k in PROF_IDS) $(PROF_IDS[k]).addEventListener('change', () => {
 $('ds').onchange = () => openDataset($('ds').value);
 $('demoBtn').onclick = () => {
   if (replay.on) exitReplay();
-  configure({sym:'DEMO',demo:true,sec:3600,bars:demoData()});
+  configure({sym:'DEMO',demo:true,sec:periods.M15,bars:demoData()});
 };
-$('tf2').value='3600';
-$('tf3').value='14400';
+resetButtons();
 $('dual').onclick=()=>configure(selected,chartCount===2?1:2,true);
 $('triple').onclick=()=>configure(selected,chartCount===3?1:3,true);
 $('extraAtrPeriod').onchange = () => {
@@ -2644,10 +2645,12 @@ async function resumeBook(){
  if(!b||b.type!=='Replay')return;
  const note=s=>$('resumeNote').textContent=s;
  if(b===activeBook){switchTab('replayPanel');return}
- const d=b.demo?{sym:'DEMO',demo:true,sec:3600,bars:await asset(b.id+'_demo')}:datasets.get(b.sym.toUpperCase());
+ const d=b.demo?{sym:'DEMO',demo:true,bars:await asset(b.id+'_demo')}:datasets.get(b.sym.toUpperCase());
  if(!d||b.demo&&!d.bars?.length){
    note('Load the original '+b.sym+' CSV files or folder, then press Resume replay again.');return;
  }
+ // Older demo replays store hourly candles. Use the actual saved interval.
+ if(b.demo) d.sec=intervalOf(d.bars);
  stopPlay();if(replay.on)exitReplay();
  restoring=true;
  try{
@@ -3156,7 +3159,9 @@ function initJournal(){
  journalReady.then(()=>{if(!activeBook)scopeKey=allBooks()[0]?.id||'manual';renderSide()});
 }
 
-first.setup([],60);
+setMode(3);
+switchTab('chartPanel');
+first.setup([],num('tf'));
 overlayFrame();
 
 $('pickStart').onclick = () => { if (!bars.length) return msg('Load data first.'); stopPlay(); setTool(null); replay.picking = true; $('pickStart').classList.add('on'); msg('Click a candle to start from.'); };
