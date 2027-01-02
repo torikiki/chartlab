@@ -36,6 +36,30 @@ The chart header shows ATR(14) and a second ATR that defaults to ATR(1). Click t
 
 ATR(1) shows the candle’s true range, including any gap from the previous close. Longer periods use Wilder smoothing. Both readings follow the crosshair and use only prices already revealed during replay.
 
+## Backtest across timeframes
+
+Strategies run on **Chart 1**. An `onBar(i)` strategy can also read higher timeframes, sessions, previous highs and lows, FVGs and RVOL. Set Chart 1 to M15, open **Backtest** and pick **H4 trend + London FVG retest** to see a full example. The bundled strategies show how to write rules. They are not tested trading systems.
+
+```js
+const h4 = ind.tf('H4'), trend = h4.ema(50), d1 = ind.tf('D1');
+const london = ind.session('London'), atr = ind.atr(14);
+
+function onBar(i) {
+  const c = b.close[i], risk = 1.5 * atr[i];
+  // H4 bullish, London open, and price closes above the previous day high.
+  if (h4.close[i] > trend[i] && london.active[i] && b.close[i-1] <= d1.high[i] && c > d1.high[i])
+    return {side: 'buy', sl: c - risk, tp: c + 2 * risk};
+}
+```
+
+- Use the same index `i` everywhere. `ind.tf('H4')` gives the last H4 candle that had **closed** when Chart 1's candle `i` closed.
+- Sessions use the times in the **Chart** tab. `high` and `low` cover the open session. `prevHigh` and `prevLow` cover the last completed one.
+- `ind.fvg().bull[i]` is the newest unfilled bullish gap, with `top`, `bottom` and the index `i` where it formed.
+- Values are `undefined` until there is enough history, so comparisons with them are false.
+- Reading a future candle inside `onBar`, such as `b.close[i+1]`, stops the run with an error. Code outside `onBar`, and `run` or `backtest` scripts, can read the full history and are not checked.
+
+Open **Timeframes, sessions, levels and FVGs** in the Backtest tab for the full list.
+
 ## Jump to a trading time
 
 During replay, click **Next 09:00** or press **J** to fast-forward and pause. The button shows the next stop. By default, each press moves to 09:00, then 14:00, then 09:00 on the next available day, using the broker clock. **Play** still runs continuously.

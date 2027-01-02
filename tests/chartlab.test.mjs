@@ -274,3 +274,147 @@ test('a clicked candle centres the matching bar on the other charts', () => {
   view.shiftTo(14400, 28800, 40);
   assert.deepEqual({...view.priceRange}, {from: 35, to: 45});
 });
+
+const settings = {s_tz: 'Europe/Sofia', s_as1: '09:00', s_as2: '18:00', s_lo1: '08:00', s_lo2: '17:00', s_ny1: '08:00', s_ny2: '17:00'};
+const { strategyTools, serverToUTC, sessionStart, sessionWindows, PRESETS } = runInNewContext([
+  section('const periods =', 'async function inspectFile('),
+  section('function normalTF(', 'function parseCSV('),
+  section('function resample(', 'function demoData('),
+  section('const I = {', 'const num = id =>'),
+  section('const SESS = [', 'const sessionHistory ='),
+  section('const canBuild=', '\n'),
+  section('function strategyTools(', '/* ---------- Backtest'),
+  section('const PRESETS = {', 'function runBacktest('),
+  '({strategyTools, serverToUTC, sessionStart, sessionWindows, PRESETS})'
+].join('\n'), {
+  $: id => ({value: settings[id]})
+});
+
+// Two months of M5 candles with weekend gaps, a 01:00 open each day and some missing bars.
+function history(seed = 7) {
+  const random = () => (seed = seed * 16807 % 2147483647) / 2147483647, rows = [];
+  let price = 100;
+  for (let time = Date.UTC(2024, 1, 20) / 1000; rows.length < 11000; time += 300) {
+    const day = new Date(time * 1000).getUTCDay();
+    if (day === 0 || day === 6 || time % 86400 < 3600 || random() < 0.01) continue;
+    const open = price, close = open + (random() - 0.5) * 2;
+    rows.push({time, open, close, high: Math.max(open, close) + random() * 0.4,
+      low: Math.min(open, close) - random() * 0.4, volume: 1 + Math.floor(random() * 50)});
+    price = close + (random() - 0.5) * 0.6;
+  }
+  return rows;
+}
+const m5 = history(), m15 = resample(m5, 900);
+const plain = v => v && typeof v === 'object' ? {...v} : v;
+
+function readings({b, ind}) {
+  const frames = {own: ind, H1: ind.tf('H1'), H4: ind.tf('H4'), ago: ind.tf('H4').ago(2), D1: ind.tf('D1'), W1: ind.tf('W1'), M5: ind.tf('M5')};
+  const out = {bClose: b.close};
+  for (const [name, f] of Object.entries(frames)) {
+    for (const k of ['time', 'open', 'high', 'low', 'close', 'volume']) out[name + k] = f[k];
+    for (const k of ['ema', 'sma', 'rsi', 'atr', 'highest', 'lowest']) out[name + k] = f[k](5);
+    out[name + 'bull'] = f.fvg().bull; out[name + 'bear'] = f.fvg().bear;
+    if (!['D1', 'W1'].includes(name)) { out[name + 'rvol'] = f.rvol(5); out[name + 'cumulative'] = f.rvol(5, true); }
+  }
+  for (const name of ['Asia', 'London', 'New York']) for (const [k, a] of Object.entries(ind.session(name))) out[name + k] = a;
+  return out;
+}
+
+test('strategy values never depend on later candles', () => {
+  const full = readings(strategyTools(m15, 900, m5, 300));
+  const seen = new Set();
+  for (let i = 3; i < m15.length; i += 97) {
+    const clock = m15[i].time + 900;
+    const cut = readings(strategyTools(m15.slice(0, i + 1), 900, m5.filter(x => x.time < clock), 300));
+    for (const k in full) {
+      assert.deepEqual(plain(cut[k][i]), plain(full[k][i]), k + ' at ' + i);
+      if (full[k][i] != null) seen.add(k);
+    }
+  }
+  assert.deepEqual(Object.keys(full).filter(k => !seen.has(k)), []);
+});
+
+test('other timeframes change exactly when their candle closes', () => {
+  const {ind} = strategyTools(m15, 900, m5, 300), h4 = ind.tf('h4'), rows = resample(m5, 14400);
+  const ema = I.ema(rows.map(b => b.close), 20);
+  m15.forEach((b, i) => {
+    const j = rows.findLastIndex(r => r.time + 14400 <= b.time + 900);
+    assert.equal(h4.close[i], rows[j]?.close);
+    assert.equal(h4.ago(1).high[i], rows[j - 1]?.high);
+    assert.equal(h4.ema(20)[i], ema[j] ?? undefined);
+  });
+  const i = m15.findIndex(b => b.time % 86400 === 11 * 3600 + 2700);
+  assert.equal(h4.time[i] % 86400, 8 * 3600);
+  assert.equal(h4.time[i - 1] % 86400, 4 * 3600);
+  // Warm-up must not look like a bullish or bearish bias.
+  assert.equal(h4.close[20] > h4.ema(50)[20] || h4.close[20] < h4.ema(50)[20], false);
+});
+
+test('rolling highs, FVGs and sessions match a direct calculation', () => {
+  const {ind} = strategyTools(m15, 900, m5, 300), gaps = ind.fvg(), high = ind.highest(20);
+  const london = ind.session('london'), window = sessionWindows()[1];
+  const starts = m15.map(b => sessionStart(window, serverToUTC(b.time)));
+  for (let i = 30; i < m15.length; i += 13) {
+    assert.equal(high[i], Math.max(...m15.slice(i - 19, i + 1).map(b => b.high)));
+    let bull, bear;
+    for (let j = i; j >= 2 && !(bull && bear); j--) {
+      const a = m15[j - 2], c = m15[j], later = m15.slice(j + 1, i + 1);
+      if (!bull && c.low > a.high && later.every(b => b.low > a.high)) bull = {top: c.low, bottom: a.high, time: c.time, i: j};
+      if (!bear && c.high < a.low && later.every(b => b.high < a.low)) bear = {top: a.low, bottom: c.high, time: c.time, i: j};
+    }
+    assert.deepEqual(plain(gaps.bull[i]), bull);
+    assert.deepEqual(plain(gaps.bear[i]), bear);
+
+    const now = starts[i], past = starts.slice(0, i + 1);
+    const last = past.filter(s => s != null && s !== now).at(-1);
+    const range = s => m15.slice(0, i + 1).filter((_, j) => s != null && starts[j] === s);
+    assert.equal(london.active[i], now != null);
+    assert.equal(london.high[i], now == null ? undefined : Math.max(...range(now).map(b => b.high)));
+    assert.equal(london.prevLow[i], last == null ? undefined : Math.min(...range(last).map(b => b.low)));
+  }
+});
+
+test('reading a future candle stops the strategy with a clear reason', () => {
+  const tools = strategyTools(m15, 900, m5, 300), {b, ind} = tools, h4 = ind.tf('H4');
+  assert.equal(b.close[11], m15[11].close); // preparing whole arrays before onBar is allowed
+  tools.seek(10);
+  assert.equal(b.close[10], m15[10].close);
+  assert.equal(b.close.length, m15.length);
+  assert.equal(b.high.slice(5, 11).length, 6);
+  assert.throws(() => b.close[11], /b\.close\[11\] is a future candle when onBar\(10\)/);
+  assert.throws(() => ind.ema(5)[11], /ind\.ema\(5\)\[11\]/);
+  assert.throws(() => h4.close[11], /H4 close\[11\]/);
+  assert.throws(() => ind.fvg().bull[11], /fvg/);
+  assert.throws(() => ind.session('Asia').prevHigh[11], /Asia prevHigh/);
+  assert.throws(() => Math.max(...b.high), /future candle/);
+});
+
+test('strategy data explains unavailable timeframes and sessions', () => {
+  const {ind} = strategyTools(m15, 900, m15, 900);
+  assert.throws(() => ind.tf('4H'), /Unknown timeframe "4H"/);
+  assert.throws(() => ind.tf('M5'), /M5 candles cannot be built from M15/);
+  assert.throws(() => ind.session('Sydney'), /Asia, London or New York/);
+  assert.throws(() => ind.ema(), /whole number/);
+  assert.throws(() => ind.tf('D1').rvol(), /below D1/);
+  const h4 = resample(m5, 14400);
+  assert.throws(() => strategyTools(h4, 14400, m5, 300).ind.session('Asia'), /Chart 1 below H4/);
+});
+
+test('bundled onBar examples run and return usable stops', () => {
+  let count = 0;
+  for (const [name, code] of Object.entries(PRESETS).filter(([, code]) => code.includes('function onBar('))) {
+    const tools = strategyTools(m15, 900, m5, 300);
+    const onBar = new Function('b', 'ind', code + '\nreturn onBar')(tools.b, tools.ind);
+    let signals = 0;
+    m15.forEach((b, i) => {
+      tools.seek(i);
+      const s = onBar(i);
+      if (!s) return;
+      signals++;
+      assert.ok(s.side === 'buy' ? s.sl < b.close && s.tp > b.close : s.sl > b.close && s.tp < b.close, name);
+    });
+    assert.ok(signals, name);
+    count++;
+  }
+  assert.equal(count, 5);
+});
