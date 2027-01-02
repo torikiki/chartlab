@@ -202,6 +202,7 @@ button.buy:hover,button.sell:hover{filter:brightness(1.16)}
 #rOpen:not(:empty){width:100%;font-size:13px;text-align:center;color:#cedaf0}
 .wide{display:block;width:100%;margin:8px 0}
 .link{border:0;padding:4px;background:none;color:var(--blue);font-size:12px}
+.ref td{padding:5px 8px 5px 0;text-align:left;vertical-align:top;white-space:normal}.ref code{white-space:nowrap}
 .guide{margin-top:16px;padding:12px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
 summary{cursor:pointer;color:#aec0da;font-size:12px}
 .stats{gap:8px 16px;font-size:12px}
@@ -527,6 +528,22 @@ h2{font-size:19px;letter-spacing:-.4px}
       <div class="row"><select id="preset"></select><button id="runBt" class="on">Run backtest</button></div>
       <textarea id="code" spellcheck="false" placeholder="Paste your strategy here, then Run. Accepted: onBar(i) rules, a run(bars, ctx) function, or a whole Node backtester file that defines backtest(rows, options) like xauusd_tokyo_fvg.cjs. Or pick an example above."></textarea>
       <p class="note">onBar runs at each bar's close and may return {side:'buy'|'sell', sl, tp}. The trade opens at the next bar's open. One trade at a time. If SL and TP are both touched in one bar, SL is assumed.</p>
+      <details class="guide"><summary>Timeframes, sessions, levels and FVGs</summary>
+        <p class="note">Every value uses Chart 1's index <code>i</code> and is known when that candle closes. Other timeframes use their last closed candle.</p>
+        <div class="clip"><table class="ref">
+          <tr><td><code>ind.tf('H4').close[i]</code></td><td>Also open, high, low, volume and time</td></tr>
+          <tr><td><code>ind.tf('H4').ema(50)[i]</code></td><td>Also sma, rsi, atr, highest, lowest, rvol and fvg</td></tr>
+          <tr><td><code>ind.tf('H4').ago(1).close[i]</code></td><td>One H4 candle earlier</td></tr>
+          <tr><td><code>ind.tf('D1').high[i]</code></td><td>Previous day high. Use W1 or MN1 for week or month</td></tr>
+          <tr><td><code>ind.tf('D1').highest(3)[i]</code></td><td>Highest high of the last 3 days</td></tr>
+          <tr><td><code>ind.session('London').active[i]</code></td><td>True if the candle opened in the session. Also Asia and New York</td></tr>
+          <tr><td><code>….high[i]</code> <code>….low[i]</code></td><td>Session range so far, only while it is open</td></tr>
+          <tr><td><code>….prevHigh[i]</code> <code>….prevLow[i]</code></td><td>Range of the last completed session</td></tr>
+          <tr><td><code>ind.fvg().bull[i]</code></td><td>Newest unfilled bullish gap with top, bottom, time and i. Also bear</td></tr>
+          <tr><td><code>ind.rvol(5)[i]</code></td><td>Relative volume over 5 sessions. rvol(5, true) is cumulative</td></tr>
+        </table></div>
+        <p class="note">Values are <code>undefined</code> until there is enough history. Session times come from the Chart tab. Reading a future candle inside onBar stops the run.</p>
+      </details>
       <button id="saveRun" class="wide hidden">Save run to journal</button><p class="note" id="saveRunInfo"></p>
       <div class="stats" id="btStats"></div>
       <div id="equity"></div>
@@ -1859,6 +1876,132 @@ function updateReplayUI() {
 }
 function stopPlay() { clearInterval(replay.timer); replay.timer = null; $('play').textContent = 'Play'; }
 
+/* ---------- Strategy data ---------- */
+/* Every array has one entry per Chart 1 candle and holds what was known when that candle
+   closed. Values from other timeframes come from their last CLOSED candle. They are undefined
+   until available, so comparisons with them are false (null would count as zero). */
+function strategyTools(chart, chartSec, source, sourceSec) {
+  let now = Infinity;
+  // Reading past the current candle would let a backtest see the future.
+  const guard = (name, values) => new Proxy(values, {get(a, k) {
+    if (typeof k === 'string' && +k > now) throw Error(`${name}[${k}] is a future candle when onBar(${now}) runs. Use [i] or earlier.`);
+    return a[k];
+  }});
+  const whole = (n, min, what) => { if (!Number.isInteger(n) || n < min) throw Error(what+' needs a whole number, '+min+' or more.'); };
+  const prices = ['time','open','high','low','close','volume'];
+  const memoize = (cache = {}) => (k, make) => k in cache ? cache[k] : cache[k] = make();
+
+  function extreme(rows, n, key, sign) { // rolling high or low, including the current candle
+    const best = [];
+    let head = 0;
+    return rows.map((b, j) => {
+      while (best.length > head && (rows[best.at(-1)][key] - b[key]) * sign <= 0) best.pop();
+      best.push(j);
+      if (best[head] <= j - n) head++;
+      return j < n - 1 ? undefined : rows[best[head]][key];
+    });
+  }
+  function gaps(rows, known) { // newest unfilled three-candle gap on each side, as drawn on the chart
+    const bull = [], bear = [], out = {bull:[], bear:[]};
+    rows.forEach((c, j) => {
+      while (bull.length && c.low <= bull.at(-1).bottom) bull.pop();
+      while (bear.length && c.high >= bear.at(-1).top) bear.pop();
+      const a = rows[j-2];
+      if (a && c.low > a.high) bull.push({top:c.low, bottom:a.high, time:c.time, i:known(j)});
+      else if (a && c.high < a.low) bear.push({top:a.low, bottom:c.high, time:c.time, i:known(j)});
+      out.bull.push(bull.at(-1)); out.bear.push(bear.at(-1));
+    });
+    return out;
+  }
+  // `at` maps each Chart 1 candle to the last closed candle in `rows`. Chart 1 itself needs no map.
+  function studies(rows, sec, label, at) {
+    const memo = memoize();
+    const put = (name, a) => guard(label+name, at ? Array.from(at, j => a[j] ?? undefined) : a);
+    const known = j => {
+      if (!at) return j;
+      let lo = 0, hi = at.length;
+      while (lo < hi) { const m = (lo+hi) >> 1; if (at[m] < j) lo = m+1; else hi = m; }
+      return lo;
+    };
+    const closes = () => memo('closes', () => rows.map(b => b.close));
+    const byPeriod = (name, make) => n => {
+      whole(n, 1, label+name+'(n)');
+      return memo(name+n, () => put(name+'('+n+')', make(n)));
+    };
+    const out = {
+      ema:byPeriod('ema', n => I.ema(closes(), n)),
+      sma:byPeriod('sma', n => I.sma(closes(), n)),
+      rsi:byPeriod('rsi', n => I.rsi(closes(), n)),
+      atr:byPeriod('atr', n => I.atr(rows, n)),
+      highest:byPeriod('highest', n => extreme(rows, n, 'high', 1)),
+      lowest:byPeriod('lowest', n => extreme(rows, n, 'low', -1)),
+      rvol(n = 5, cumulative = false) {
+        whole(n, 1, label+'rvol(n)');
+        if (sec >= 86400) throw Error(label+'rvol needs a timeframe below D1.');
+        return memo('rvol'+n+cumulative, () => {
+          const {mean, totals} = rvHistory(rows, n, cumulative);
+          return put('rvol('+n+')', rows.map((b, j) => mean[j] ? (totals ? totals[j] : b.volume) / mean[j] : undefined));
+        });
+      },
+      fvg:() => memo('fvg', () => {
+        const g = gaps(rows, known);
+        return {bull:put('fvg().bull', g.bull), bear:put('fvg().bear', g.bear)};
+      })
+    };
+    for (const k of prices) Object.defineProperty(out, k, {get:() => memo(k, () => put(k, rows.map(b => b[k])))});
+    return out;
+  }
+
+  const shared = memoize();
+  function timeframe(name, ago = 0) {
+    const tf = normalTF(String(name)), sec = Object.hasOwn(periods, tf) && periods[tf];
+    if (!sec) throw Error('Unknown timeframe "'+name+'". Use a name such as H4, H1 or M15.');
+    if (!canBuild(sourceSec, sec)) throw Error(tf+' candles cannot be built from '+tfName(sourceSec)+' data. Show a finer timeframe on another chart or load finer history.');
+    whole(ago, 0, 'ago(n)');
+    return shared(tf+'|'+ago, () => {
+      const rows = shared(tf, () => sec === chartSec ? chart : resample(source, sec));
+      const at = new Int32Array(chart.length);
+      let j = -1;
+      chart.forEach((b, i) => {
+        const clock = barEnd(b.time, chartSec);
+        while (j+1 < rows.length && barEnd(rows[j+1].time, sec) <= clock) j++;
+        at[i] = j - ago;
+      });
+      const out = studies(rows, sec, tf+(ago ? ' ago('+ago+')' : '')+' ', at);
+      out.ago = n => timeframe(tf, ago+n);
+      return out;
+    });
+  }
+  function session(name) { // a candle belongs to a session if it opens inside it, like the chart shading
+    const key = String(name).trim().toLowerCase();
+    const s = sessionWindows().find(s => [s.name, s.label].some(x => x.toLowerCase() === key));
+    if (!s) throw Error('Unknown session "'+name+'". Use Asia, London or New York.');
+    if (chartSec >= 14400) throw Error('Sessions need Chart 1 below H4. Set Chart 1 to M15, for example.');
+    return shared('session '+s.k, () => {
+      const out = {active:[], high:[], low:[], prevHigh:[], prevLow:[]};
+      let cur, prev;
+      for (const b of chart) {
+        const start = sessionStart(s, serverToUTC(b.time));
+        if (cur && cur.start !== start) { prev = cur; cur = undefined; }
+        if (cur) { cur.high = Math.max(cur.high, b.high); cur.low = Math.min(cur.low, b.low); }
+        else if (start != null) cur = {start, high:b.high, low:b.low};
+        out.active.push(!!cur);
+        out.high.push(cur?.high); out.low.push(cur?.low);
+        out.prevHigh.push(prev?.high); out.prevLow.push(prev?.low);
+      }
+      for (const k in out) out[k] = guard(s.name+' '+k, out[k]);
+      return out;
+    });
+  }
+
+  const own = studies(chart, chartSec, 'ind.');
+  return {
+    b:Object.fromEntries(prices.map(k => [k, guard('b.'+k, chart.map(x => x[k]))])),
+    ind:Object.assign(own, {tf:name => timeframe(name), session}),
+    seek(i) { now = i; }
+  };
+}
+
 /* ---------- Backtest ---------- */
 const PRESETS = {
   'Tokyo first-FVG (Max, xauusd_tokyo_fvg)': "// XAUUSD Tokyo first-FVG strategy, ported from Max's xauusd_tokyo_fvg.cjs (logic unchanged). Results in R.\n// Load XAUUSD M15. Bar times are converted from broker time (Sessions panel time zone) to UTC first.\n// Rules: Tokyo open 09:00 JST weekdays, entry window 180 min, first 3-bar wick FVG with all bars after the open,\n// limit active from the next bar, stop at B (middle) low/high, TP 1R, one trade per session, unfilled orders expire.\nconst CONFIG = {                 // = DEFAULTS from the .cjs file; edit and press Run\n  tokyoOpenHour: 9, tokyoOpenMinute: 0, entryWindowMinutes: 180,\n  allThreeAfterOpen: true,\n  entryFraction: 0,              // 0 = near edge, 0.5 = midpoint, 1 = far edge\n  stopReference: 'middle',       // 'middle' | 'first' | 'previousEntry' (last closed bar before fill)\n  stopBuffer: 0, rewardR: 1, minGap: 0,\n  roundTripCost: 0,              // $/oz, e.g. 0.40 (spread + fees), charged once at exit\n  stopSlippage: 0,               // $/oz on stop exits\n};\n\nfunction run(rows, ctx) {\n  const c = { ...CONFIG };\n  const STEP = ctx.tfSec * 1000;\n  const iso = t => t;            // keep UTC ms (mapped back to chart time for markers)\n  function sessionAt(t, c) {\n    const offset = (c.tokyoOpenHour * 60 + c.tokyoOpenMinute - 540) * 60000;\n    const start = Math.floor((t - offset) / 86400000) * 86400000 + offset;\n    const day = new Date(start + 9 * 3600000).getUTCDay();\n    return { start, end: start + c.entryWindowMinutes * 60000, weekday: day !== 0 && day !== 6 };\n  }\n  const bars = rows.map(r => ({ t: ctx.toUTC(r.time) * 1000, open: r.open, high: r.high, low: r.low, close: r.close }));\n\n  function simulate(bar, previous, order, position, points, c) {\n    let p = position ? { ...position } : null;\n    let o = order ? { ...order } : null;\n    let closed = null, invalid = false;\n    function fill(price) {\n      const stop = c.stopReference === 'previousEntry'\n        ? (o.side === 1 ? previous.low - c.stopBuffer : previous.high + c.stopBuffer)\n        : o.stop;\n      const risk = o.side * (price - stop);\n      if (!(risk > 0)) { invalid = true; o = null; return; }\n      p = { side: o.side, session: iso(o.session), signalTime: iso(o.signalTime),\n        entryBar: iso(bar.t), entry: price, stop, risk,\n        target: price + o.side * c.rewardR * risk, gapLow: o.gapLow, gapHigh: o.gapHigh };\n      o = null;\n    }\n    function close(price, reason) {\n      const exit = price - (reason === 'stop' ? p.side * c.stopSlippage : 0);\n      const grossR = p.side * (exit - p.entry) / p.risk;\n      closed = { ...p, exitBar: iso(bar.t), exit, reason, grossR,\n        netR: grossR - c.roundTripCost / p.risk };\n      p = null;\n    }\n    function openingExit() {\n      if (!p) return;\n      if (p.side * (bar.open - p.stop) <= 0) close(bar.open, 'stop');\n      else if (p.side * (bar.open - p.target) >= 0) close(p.target, 'target');\n    }\n    if (p) openingExit();\n    if (o && o.side * (bar.open - o.limit) <= 0) fill(bar.open);\n    for (let j = 1; j < points.length && !closed && !invalid; j++) {\n      let from = points[j - 1];\n      const to = points[j];\n      if (!p && o && o.side * (to - o.limit) <= 0) {\n        from = o.limit;\n        fill(o.limit);\n      }\n      if (!p) continue;\n      const lo = Math.min(from, to), hi = Math.max(from, to);\n      const hits = [{ price: p.stop, reason: 'stop' }, { price: p.target, reason: 'target' }]\n        .filter(x => x.price >= lo && x.price <= hi)\n        .sort((a, b) => Math.abs(a.price - from) - Math.abs(b.price - from));\n      if (hits.length) close(hits[0].price, hits[0].reason);\n    }\n    const score = closed ? closed.netR : p\n      ? (p.side * (bar.close - p.entry) - c.roundTripCost) / p.risk : 0;\n    return { position: p, order: o, closed, invalid, score };\n  }\n\n  const trades = [], diagnostics = { setups: 0, expiredOrders: 0, invalidStops: 0,\n    ambiguousBars: 0, missingIntervals: 0, skippedPartialSessions: 0 };\n  let order = null, position = null, sessionStart = null, eligible = false, used = false;\n  for (let i = 0; i < bars.length; i++) {\n    const b = bars[i], prev = bars[i - 1], s = sessionAt(b.t, c);\n    if (prev && b.t - prev.t !== STEP) diagnostics.missingIntervals++;\n    if (sessionStart !== s.start) {\n      if (order) diagnostics.expiredOrders++;\n      order = null; sessionStart = s.start; used = Boolean(position);\n      eligible = s.weekday && b.t === s.start;\n      if (s.weekday && !eligible) diagnostics.skippedPartialSessions++;\n    }\n    if (order && b.t >= s.end) { order = null; diagnostics.expiredOrders++; }\n    if (position || order) {\n      const a = simulate(b, prev, order, position, [b.open, b.high, b.low, b.close], c);\n      const z = simulate(b, prev, order, position, [b.open, b.low, b.high, b.close], c);\n      const signature = r => JSON.stringify([r.closed?.reason, r.closed?.exit, r.position?.entry, r.invalid]);\n      if (signature(a) !== signature(z)) diagnostics.ambiguousBars++;\n      const chosen = a.score <= z.score ? a : z;\n      ({ order, position } = chosen);\n      if (chosen.closed) trades.push(chosen.closed);\n      if (chosen.invalid) diagnostics.invalidStops++;\n    }\n    // This bar's FVG is only known NOW, at close: never fill it on this bar.\n    if (!eligible || used || position || b.t + STEP >= s.end || i < 2) continue;\n    const first = bars[i - 2], middle = bars[i - 1];\n    if (middle.t - first.t !== STEP || b.t - middle.t !== STEP) continue;\n    if (c.allThreeAfterOpen && first.t < s.start) continue;\n    let side, gapLow, gapHigh;\n    if (b.low > first.high && b.low - first.high >= c.minGap) {\n      side = 1; gapLow = first.high; gapHigh = b.low;\n    } else if (b.high < first.low && first.low - b.high >= c.minGap) {\n      side = -1; gapLow = b.high; gapHigh = first.low;\n    } else continue;\n    used = true; diagnostics.setups++;\n    const ref = c.stopReference === 'first' ? first : middle;\n    order = { side, gapLow, gapHigh, session: s.start, signalTime: b.t + STEP,\n      limit: side === 1 ? gapHigh - c.entryFraction * (gapHigh - gapLow)\n        : gapLow + c.entryFraction * (gapHigh - gapLow),\n      stop: side === 1 ? ref.low - c.stopBuffer : ref.high + c.stopBuffer };\n    if (c.stopReference !== 'previousEntry' && side * (order.limit - order.stop) <= 0) {\n      order = null; diagnostics.invalidStops++;\n    }\n  }\n  const warnings = [\n    ...(STEP !== 900000 ? ['Strategy was written for M15 bars; this data is ' + STEP / 60000 + 'm.'] : []),\n    'OHLC path simulation is approximate; inspect ambiguous bars with finer data.',\n    ...(c.roundTripCost === 0 ? ['Trading costs are zero. Set realistic roundTripCost.'] : []),\n    ...(diagnostics.missingIntervals ? ['Data contains time gaps (weekends count too); unseen price excursions are unknown.'] : []),\n  ];\n  return { trades, diagnostics, warnings, openTrade: position, pendingOrder: order };\n}\n",
@@ -1898,19 +2041,52 @@ function onBar(i) {
   if (c < pdL) { traded = true; return { side:'sell', sl: c + range / 2, tp: c - range }; }
   return null;
 }`,
+  'H4 trend + London FVG retest, 2R target (Chart 1 on M15)': `// Trade with the H4 trend when price returns to a fresh M15 gap during London.
+// h4 values come from the last CLOSED H4 candle. Use the same index i as Chart 1.
+const h4 = ind.tf('H4'), trend = h4.ema(50);
+const london = ind.session('London'), fvg = ind.fvg(), atr = ind.atr(14);
+let used = null; // one trade per gap
+
+function onBar(i) {
+  if (!london.active[i]) return null;
+  const c = b.close[i], up = fvg.bull[i], dn = fvg.bear[i], pad = 0.25 * atr[i];
+  // gap.i is the candle that completed the gap. Wait for a later candle to return to it.
+  if (h4.close[i] > trend[i] && up && up !== used && i > up.i && b.low[i] <= up.top && c > up.top) {
+    used = up;
+    const sl = up.bottom - pad;
+    return { side:'buy', sl, tp: c + 2 * (c - sl) };
+  }
+  if (h4.close[i] < trend[i] && dn && dn !== used && i > dn.i && b.high[i] >= dn.bottom && c < dn.bottom) {
+    used = dn;
+    const sl = dn.top + pad;
+    return { side:'sell', sl, tp: c - 2 * (sl - c) };
+  }
+  return null;
+}`,
+  'Asia range breakout in London with D1 bias, 1.5R target (Chart 1 on M15)': `// After Asia closes, trade the first close outside its range, in the direction of the D1 trend.
+const d1 = ind.tf('D1'), bias = d1.ema(20);
+const asia = ind.session('Asia'), london = ind.session('London');
+let done = null; // one trade per Asia range
+
+function onBar(i) {
+  if (!london.active[i] || asia.active[i]) return null;
+  const c = b.close[i], hi = asia.prevHigh[i], lo = asia.prevLow[i], range = hi + '|' + lo;
+  if (range === done) return null;
+  if (c > hi && d1.close[i] > bias[i]) { done = range; return { side:'buy',  sl: lo, tp: c + 1.5 * (c - lo) }; }
+  if (c < lo && d1.close[i] < bias[i]) { done = range; return { side:'sell', sl: hi, tp: c - 1.5 * (hi - c) }; }
+  return null;
+}`,
 };
 function runBacktest() {
   if (!bars.length) return msg('Load data first.');
   if (replay.on) exitReplay();
   clearRun();
-  const B = { open:bars.map(x=>x.open), high:bars.map(x=>x.high), low:bars.map(x=>x.low), close:bars.map(x=>x.close), time:bars.map(x=>x.time), volume:bars.map(x=>x.volume) };
-  const cache = {}, memo = (k, f) => cache[k] || (cache[k] = f());
-  const IND = { ema:n => memo('ema'+n, () => I.ema(B.close, n)), sma:n => memo('sma'+n, () => I.sma(B.close, n)), rsi:n => memo('rsi'+n, () => I.rsi(B.close, n)), atr:n => memo('atr'+n, () => I.atr(bars, n)) };
+  const tools = strategyTools(bars, tfSec, base, baseSec);
   let onBar, run;
   let backtest;
   if (!$('code').value.trim()) return msg('Paste a strategy into the code box first.');
   const shim = 'var module = { exports: {} }, exports = module.exports, require = () => ({}), process = { argv: [], exitCode: 0, stdout: { write() {} } };\n';
-  try { ({ onBar, run, backtest } = new Function('b', 'ind', shim + $('code').value + '\nreturn { onBar: typeof onBar === "function" ? onBar : null, run: typeof run === "function" ? run : null, backtest: typeof backtest === "function" ? backtest : (module.exports && module.exports.backtest) || null };')(B, IND)); }
+  try { ({ onBar, run, backtest } = new Function('b', 'ind', shim + $('code').value + '\nreturn { onBar: typeof onBar === "function" ? onBar : null, run: typeof run === "function" ? run : null, backtest: typeof backtest === "function" ? backtest : (module.exports && module.exports.backtest) || null };')(tools.b, tools.ind)); }
   catch (e) { return msg('Strategy error: ' + e.message); }
   if (run) return runCustom(run);
   if (backtest) return runCustom((rows, ctx) => backtest(rows.map(r => ({ time: ctx.toUTC(r.time) * 1000, open: r.open, high: r.high, low: r.low, close: r.close })), {}));
@@ -1925,6 +2101,7 @@ function runBacktest() {
         pending = null;
       }
       if (pos) { const x = exitCheck(pos, bar, sp); if (x) { trades.push(closeTrade(pos, x.price, bar.time, x.why, lots)); pos = null; } }
+      tools.seek(i);
       const sig = onBar(i);
       if (!pos && sig && (sig.side === 'buy' || sig.side === 'sell')) pending = sig;
     }
