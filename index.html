@@ -999,7 +999,9 @@ function createView(suffix) {
     const panes = chart.panes(); for (let p = 1; p < panes.length; p++) panes[p].setStretchFactor(0.25);
     chart.subscribeCrosshairMove(hover);
     chart.subscribeClick(p => {
-      if (replay.picking && p.time != null) startReplay(barEnd(p.time,tfSec));
+      if (p.time == null) return;
+      if (replay.picking) startReplay(barEnd(p.time,tfSec));
+      else if (plainClick) shiftOthers(p);
     });
   }
   function computeIndicators() {
@@ -1107,6 +1109,38 @@ function createView(suffix) {
     const price = p.point ? candle.coordinateToPrice(p.point.y) : null;
     linking = true;
     try { for (const other of views()) if(other.highlight!==highlight) other.highlight(p.time,price); } finally { linking = false; }
+  }
+  // Clicking a candle brings the other charts to the same moment.
+  function shiftOthers(p) {
+    if (chartCount===1) return;
+    const price = p.paneIndex ? bars[idxOf(p.time)].close : candle.coordinateToPrice(p.point.y);
+    const missing = [];
+    linking = true;
+    try {
+      for (const other of views()) {
+        if (other.shiftTo!==shiftTo && !other.shiftTo(p.time,barEnd(p.time,tfSec),price)) missing.push(tfName(other.seconds));
+      }
+    } finally { linking = false; }
+    // The charts scroll on the next frame. Line up the crosshairs after that.
+    requestAnimationFrame(() => hover(p));
+    msg(missing.length ? 'No '+missing.join(' or ')+' candles at '+fmtTime(p.time)+'.' : '');
+  }
+  function shiftTo(time,end,price) {
+    if (!chart || !bars.length) return false;
+    let i = idxOf(time);
+    // A daily candle can open before the first intraday one. Use the next bar inside it.
+    if (barEnd(bars[i].time,tfSec) <= time) i++;
+    if (i > cursor.idx || bars[i].time >= end) return false;
+    // Centre the bar without leaving more than the usual space after the latest candle.
+    const ts = chart.timeScale(), half = ts.width() / ts.options().barSpacing / 2;
+    ts.scrollToPosition(Math.min(i - cursor.idx + half,rightSpace()),false);
+    // A manually zoomed price axis does not follow the candles by itself.
+    const scale = candle.priceScale(), range = scale.getVisibleRange();
+    if (!scale.options().autoScale && range && (price < range.from || price > range.to)) {
+      const span = (range.to - range.from) / 2;
+      scale.setVisibleRange({from:price - span, to:price + span});
+    }
+    return true;
   }
   function clearPointer() { chart?.clearCrosshairPosition(); legend(null); }
   function highlight(time,price) {
@@ -1233,6 +1267,7 @@ function createView(suffix) {
     const lg = chart.timeScale().coordinateToLogical(x); return { x, y, t: lg == null ? null : timeFromLogical(lg), p: candle.coordinateToPrice(y) }; }
 
   let lineDrag = null; // Captured pointer and order line in this view
+  let plainClick = false; // The press is not drawing, measuring or moving an order line
   function nearSLTP(y) {
     const p = replay.on && replay.pos; if (!p) return null;
     let best = null, dist = 9; // pick the closest draggable line within 9px
@@ -1242,11 +1277,14 @@ function createView(suffix) {
     return best;
   }
   function onPointerDown(e) {
+    plainClick = false;
     if (!bars.length || e.button !== 0 || replay.picking) return;
+    plainClick = !tool && !e.shiftKey && !measure;
     measure = null;
     if (!tool && !e.shiftKey) {
       const k = nearSLTP(evPoint(e).y);
       if (k && e.isPrimary) {
+        plainClick = false;
         lineDrag = {key:k,id:e.pointerId};
         host.setPointerCapture(e.pointerId);
         e.preventDefault(); e.stopPropagation();
@@ -1546,7 +1584,7 @@ function createView(suffix) {
     bars = []; ind = {}; series = {}; levels = []; posLines = []; sessFlags = null;
     drag = measure = lineDrag = null;
   }
-  return { setup, dispose, clearPointer, render, drawOverlay, drawMarkers, drawOrder, drawLevels, refreshLevelSwitches, refreshExtraAtr, highlight, current,
+  return { setup, dispose, clearPointer, render, drawOverlay, drawMarkers, drawOrder, drawLevels, refreshLevelSwitches, refreshExtraAtr, highlight, shiftTo, current,
     snap(){ return chart.takeScreenshot(); },get data(){return bars}, get seconds(){return tfSec}, get cursor(){return cursor} };
 
 }

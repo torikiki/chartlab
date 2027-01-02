@@ -17,6 +17,8 @@ ChartLab opens with **D1, H4 and M15** side by side and the **Chart** sidebar vi
 
 Choose **2 charts** or **3 charts** in the toolbar. Click the active button again for a single chart. Each chart has its own timeframe selector. All charts share the symbol, replay clock, crosshair and trades. The shortest visible timeframe controls replay steps. Scripted strategies run on Chart 1.
 
+Click a candle to bring the other charts to the same moment. For example, click an H4 candle and H1 and M15 move to its open. The next replay step returns every chart to the latest candle.
+
 With three charts, **Main + two** puts Chart 1 on the left and stacks the others on the right. You can also choose **Side by side** or **Stacked**. Drag a divider to resize the charts or double-click to reset it. Narrow windows stack the charts automatically. Saved replays remember the timeframes and layout.
 
 ## Relative volume at time
