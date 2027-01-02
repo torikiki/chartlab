@@ -233,3 +233,44 @@ test('default overlays include the five levels and session shading', () => {
   for (const id of ['l_d','l_w','l_m','l_3d','l_3w','s_on']) assert.ok(defaults.includes(id), id);
   for (const id of ['s_current','s_previous','rvShow','i_vol']) assert.ok(!defaults.includes(id), id);
 });
+
+test('a clicked candle centres the matching bar on the other charts', () => {
+  const shift = (bars, tfSec, last = bars.length - 1, autoScale = true) => runInNewContext([
+    section('const periods =', 'async function inspectFile('),
+    `const cursor = {idx: last}, rightSpace = () => 8;
+    let scrolled = null, priceRange = {from: 10, to: 20};
+    const chart = {timeScale: () => ({
+      width: () => 600, options: () => ({barSpacing: 6}), scrollToPosition: x => {scrolled = x}
+    })};
+    const candle = {priceScale: () => ({
+      options: () => ({autoScale}), getVisibleRange: () => priceRange, setVisibleRange: r => {priceRange = r}
+    })};`,
+    section('function shiftTo(', 'function clearPointer('),
+    section('function idxOf(', 'function drawMarkers()'),
+    '({shiftTo, get scrolled() {return scrolled}, get priceRange() {return priceRange}})'
+  ].join('\n'), {bars, tfSec, last, autoScale});
+  const m15 = Array.from({length: 400}, (_, i) => ({time: 3600 + i * 900}));
+
+  let view = shift(m15, 900);
+  assert.equal(view.shiftTo(14400, 28800, 15), true);
+  assert.equal(view.scrolled, 12 - 399 + 50);
+  // Near the latest candle, keep the normal right margin.
+  assert.equal(view.shiftTo(m15[398].time, m15[399].time, 15), true);
+  assert.equal(view.scrolled, 8);
+  // The daily candle opens before the first M15 bar.
+  assert.equal(view.shiftTo(0, 86400, 15), true);
+  assert.equal(view.scrolled, 0 - 399 + 50);
+
+  // No matching history, or not revealed by the replay yet.
+  view = shift(m15, 900);
+  assert.equal(view.shiftTo(-86400, 0, 15), false);
+  assert.equal(shift(m15, 900, 5).shiftTo(14400, 28800, 15), false);
+  assert.equal(view.scrolled, null);
+
+  // Only a manually zoomed price axis needs moving.
+  view.shiftTo(14400, 28800, 40);
+  assert.deepEqual({...view.priceRange}, {from: 10, to: 20});
+  view = shift(m15, 900, 399, false);
+  view.shiftTo(14400, 28800, 40);
+  assert.deepEqual({...view.priceRange}, {from: 35, to: 45});
+});
